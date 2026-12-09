@@ -131,14 +131,10 @@ public sealed class WizardScreenTransitionTests
         revealIcon.Play("/Assets/Lotties/avatar-reveal.json");
         host.ShowOverviewImmediately();
 
-        var wizardTranslation = Assert.IsType<TranslateTransform>(wizard.RenderTransform);
         var openTask = host.OpenCompactOverlayAsync(() => true, 400);
 
-        await AvaloniaTestWait.PropertyAsync(
-            wizardTranslation,
-            TranslateTransform.XProperty,
-            () => revealIcon.LastSelectionWasAnimated &&
-                  wizardTranslation.IsAnimating(TranslateTransform.XProperty),
+        await AvaloniaTestWait.UntilAsync(
+            () => revealIcon.LastSelectionWasAnimated && HorizontalPageSlide.For(wizard).IsMoving,
             "reveal animation to start during compact wizard slide");
         await openTask;
         window.Close();
@@ -306,6 +302,8 @@ public sealed class WizardScreenTransitionTests
     {
         var overview = CreateControl();
         var wizard = CreateControl();
+        var window = new Window { Content = new Grid { Children = { overview, wizard } } };
+        window.Show();
         var host = new WizardHost(overview, wizard);
         host.ShowWizardImmediately();
         var closeCount = 0;
@@ -323,6 +321,7 @@ public sealed class WizardScreenTransitionTests
         Assert.False(wizard.IsVisible);
         Assert.False(wizard.IsHitTestVisible);
         Assert.Equal(0, Assert.IsType<TranslateTransform>(overview.RenderTransform).X);
+        window.Close();
     }
 
     [AvaloniaFact]
@@ -465,23 +464,40 @@ public sealed class WizardScreenTransitionTests
 
         host.OpenDetail();
         Dispatcher.UIThread.RunJobs();
-        Assert.True(translation.IsAnimating(TranslateTransform.XProperty));
+        Assert.True(HorizontalPageSlide.For(detail).IsMoving);
+        Assert.False(translation.IsAnimating(TranslateTransform.XProperty));
 
         await AvaloniaTestWait.UntilAsync(
-            () => Math.Abs(translation.X) <= 0.01,
+            () => !HorizontalPageSlide.For(detail).IsMoving && Math.Abs(translation.X) <= 0.01,
             "detail opening animation to complete");
         Assert.InRange(Math.Abs(translation.X), 0, 0.01);
         Assert.False(translation.IsAnimating(TranslateTransform.XProperty));
 
         Assert.True(host.TryCloseDetail());
         Dispatcher.UIThread.RunJobs();
-        Assert.True(translation.IsAnimating(TranslateTransform.XProperty));
+        Assert.True(HorizontalPageSlide.For(detail).IsMoving);
+        Assert.False(translation.IsAnimating(TranslateTransform.XProperty));
         await AvaloniaTestWait.UntilAsync(
-            () => Math.Abs(translation.X - 800) <= 0.01,
+            () => !HorizontalPageSlide.For(detail).IsMoving && Math.Abs(translation.X - 800) <= 0.01,
             "detail closing animation to complete");
         Assert.InRange(Math.Abs(translation.X - 800), 0, 0.01);
         Assert.False(translation.IsAnimating(TranslateTransform.XProperty));
 
+        host.OpenDetail();
+        var opening = host.DetailTransition;
+        Assert.True(host.TryCloseDetail());
+        var closing = host.DetailTransition;
+        host.Update(740, hasMaster: true);
+        await Task.WhenAll(opening, closing);
+        Assert.Equal(740, translation.X);
+        Assert.False(detail.IsHitTestVisible);
+        Assert.False(HorizontalPageSlide.For(detail).IsMoving);
+
+        translation.Transitions = null;
+        host.OpenDetail();
+        Assert.True(host.DetailTransition.IsCompletedSuccessfully);
+        Assert.Equal(0, translation.X);
+        Assert.True(detail.IsHitTestVisible);
         window.Close();
     }
 

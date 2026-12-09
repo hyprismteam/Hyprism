@@ -83,7 +83,7 @@ public sealed class ModCatalogPaginationTests
                 .Any(control => control.Name == "ModCatalogList" && control.IsEffectivelyVisible));
             var list = view.GetVisualDescendants().OfType<ListBox>().Single(control => control.Name == "ModCatalogList");
             await AvaloniaTestWait.UntilAsync(() => list.Bounds.Height > 0 && list.Opacity == 1 &&
-                view.FindControl<Grid>("InstanceSectionScreen")!.RenderTransform is TranslateTransform { X: 0 } &&
+                view.FindControl<Grid>("InstanceSectionScreen")!.IsHitTestVisible &&
                 view.FindControl<Grid>("InstancesContent")!.RenderTransform is TranslateTransform { X: 0 });
             var scroll = list.GetVisualDescendants().OfType<ScrollViewer>().Single();
             var originalItems = model.ModCatalogItems.ToArray();
@@ -203,7 +203,7 @@ public sealed class ModCatalogPaginationTests
             await AvaloniaTestWait.UntilAsync(() => view.GetVisualDescendants().OfType<Button>()
                 .Any(button => button.Classes.Contains("installedModDeleteAction") && button.IsEffectivelyVisible));
             await AvaloniaTestWait.UntilAsync(() =>
-                view.FindControl<Grid>("InstanceSectionScreen")!.RenderTransform is TranslateTransform { X: 0 });
+                view.FindControl<Grid>("InstanceSectionScreen")!.IsHitTestVisible);
             var buttons = view.GetVisualDescendants().OfType<Button>().Where(button =>
                 button.Classes.Contains("instanceToolbarIconButton") || button.Classes.Contains("installedModDeleteAction")).ToList();
             Assert.Equal(3, buttons.Count);

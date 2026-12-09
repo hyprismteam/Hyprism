@@ -80,8 +80,9 @@ public sealed class HytaleNewsClientTests
             node.ImagePresentation == "sticker" &&
             node.ImageUrl == "https://cdn.hytale.com/emotes/kweeb-wave.png");
         Assert.Contains(article.Content, node => node.Kind == "heading" && node.Level == 3);
-        Assert.Contains(article.Content, node =>
-            node.Kind == "image" && node.ImageUrl == "https://cdn.hytale.com/article-image.png");
+        var image = Assert.Single(article.Content, node => node.Kind == "image");
+        Assert.Equal("https://cdn.hytale.com/article-image.png", image.ImageUrl);
+        Assert.Equal(1.6, image.ImageAspectRatio);
         var youtube = Assert.Single(article.Content, node => node.Kind == "youtube");
         Assert.Equal("https://www.youtube.com/watch?v=amyYRSw3IZ0", youtube.Url);
         Assert.Equal("https://i.ytimg.com/vi/amyYRSw3IZ0/hqdefault.jpg", youtube.ImageUrl);

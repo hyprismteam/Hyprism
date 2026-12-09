@@ -70,18 +70,25 @@ public sealed class RemoteImageCache
         var pending = _memoryCache.GetOrAdd(
             cacheKey,
             _ => new Lazy<Task<byte[]?>>(
-                () => LoadCoreAsync(uri, normalizedCategory),
+                () => LoadForCacheAsync(uri, normalizedCategory, cacheKey),
                 LazyThreadSafetyMode.ExecutionAndPublication));
-        var bytes = await pending.Value.WaitAsync(cancellationToken).ConfigureAwait(false);
-        if (bytes is null ||
-            (_cacheDirectory is not null &&
-             string.Equals(normalizedCategory, "News", StringComparison.OrdinalIgnoreCase)))
-        {
-            _memoryCache.TryRemove(
-                new KeyValuePair<string, Lazy<Task<byte[]?>>>(cacheKey, pending));
-        }
+        return await pending.Value.WaitAsync(cancellationToken).ConfigureAwait(false);
+    }
 
-        return bytes;
+    private async Task<byte[]?> LoadForCacheAsync(Uri uri, string category, string cacheKey)
+    {
+        byte[]? bytes = null;
+        try
+        {
+            bytes = await LoadCoreAsync(uri, category).ConfigureAwait(false);
+            return bytes;
+        }
+        finally
+        {
+            if (bytes is null ||
+                (_cacheDirectory is not null && category is "News" or "Mods" or "Mod-authors"))
+                _memoryCache.TryRemove(cacheKey, out _);
+        }
     }
 
     private async Task<byte[]?> LoadCoreAsync(Uri uri, string category)

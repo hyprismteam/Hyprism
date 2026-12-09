@@ -18,6 +18,7 @@ public sealed class AdaptiveMasterDetailHost
     private readonly Grid _layout;
     private readonly Control _master;
     private readonly Control _detail;
+    private readonly HorizontalPageSlide _slide;
     private readonly Control? _compactToolbar;
     private readonly Control? _contentHost;
     private readonly Action<bool>? _applyCompactClass;
@@ -47,14 +48,16 @@ public sealed class AdaptiveMasterDetailHost
         _applyCompactClass = applyCompactClass;
         _compactBreakpoint = compactBreakpoint;
         _detail.RenderTransform ??= new TranslateTransform();
+        _slide = HorizontalPageSlide.For(detail);
     }
 
     public bool IsCompact { get; private set; }
     public bool IsDetailOpen { get; private set; }
+    internal Task DetailTransition { get; private set; } = Task.CompletedTask;
 
     public void Update(double width, bool hasMaster, bool showCompactToolbar = true)
     {
-        if (width <= 0)
+        if (width <= 0 || (width == _width && hasMaster == _hasMaster && showCompactToolbar == _showCompactToolbar))
             return;
 
         _width = width;
@@ -80,6 +83,8 @@ public sealed class AdaptiveMasterDetailHost
     public void OpenDetail()
     {
         _returnToDetail = true;
+        if (IsDetailOpen)
+            return;
         IsDetailOpen = true;
         Apply(animateDetail: IsCompact);
     }
@@ -100,11 +105,8 @@ public sealed class AdaptiveMasterDetailHost
 
     public void SetDetailOffsetWithoutTransition(double offset)
     {
-        var translation = GetTranslation(_detail);
-        var transitions = translation.Transitions;
-        translation.Transitions = null;
-        translation.X = offset;
-        translation.Transitions = transitions;
+        _slide.SetOffset(offset);
+        DetailTransition = Task.CompletedTask;
     }
 
     private void Apply(bool animateDetail)
@@ -167,11 +169,8 @@ public sealed class AdaptiveMasterDetailHost
     private void SetDetailOffset(double offset, bool animate)
     {
         if (animate)
-            GetTranslation(_detail).X = offset;
+            DetailTransition = _slide.MoveToAsync(offset);
         else
             SetDetailOffsetWithoutTransition(offset);
     }
-
-    private static TranslateTransform GetTranslation(Control control)
-        => (TranslateTransform)control.RenderTransform!;
 }

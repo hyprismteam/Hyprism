@@ -39,6 +39,8 @@ HYPRISM_DATA="$hyprism_data" dotnet run \
 | `Instances/<instance-id>/Meta.json` | Name, note, branch, version, installation and play-time metadata |
 | `Instances/<instance-id>/logo.png` | Optional custom icon saved by the instance editor at no more than 512 × 512 pixels. Existing `icon.png` and `Icon.png` files are also recognized. |
 | `Instances/<instance-id>/UserData/` | Worlds, mods, and game-owned data |
+| `Instances/<instance-id>/.installing-game/` | Temporary game files and a plan for resuming interrupted installation. |
+| `Instances/.versions/<platform>-<architecture>/<branch>/<build>/` | Shared extracted game builds for [managed installations](/architecture/game-lifecycle#shared-game-files). |
 | `Mirrors/*.mirror.json` | User mirror definitions |
 | `LocalNode/Accounts.json` | Autonomous profiles, skins, and presence preferences |
 | `LocalNode/Certificate/` | Local certificate authority and server certificates |
@@ -62,6 +64,8 @@ Back up profiles, worlds, configuration, and local account data before migration
 | `LocalNode/Sessions/<session-id>/` | Per-launch node runtime files and trust bundles |
 
 Do not clear downloads or runtime files while an installation or related game is active. Clearing a cache makes Hyprism retrieve or recreate its contents when needed
+
+The shared build store follows the configured instance directory. It supplies subsequent installations and patch preparation. Removing a stored build leaves existing instances playable because their files have their own directory entries. Hyprism can discard a stored build when the last installed instance that uses it is removed or updated. Treat hard-linked game files as read-only. To change one instance's file, replace the directory entry with a private copy before writing to it.
 
 ## Session logs
 

@@ -120,13 +120,11 @@ public sealed class WizardAnimationTests
                 .Single(button => button.IsEffectivelyVisible && button.Classes.Contains("managerAddRow"));
             addProfileRow.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 
-            await AvaloniaTestWait.PropertyAsync(
-                translation,
-                TranslateTransform.XProperty,
-                () => translation.IsAnimating(TranslateTransform.XProperty),
+            await AvaloniaTestWait.UntilAsync(
+                () => HorizontalPageSlide.For(profileMain).IsMoving,
                 "compact profile creator opening slide to start");
             await AvaloniaTestWait.UntilAsync(
-                () => Math.Abs(translation.X) <= 0.01,
+                () => !HorizontalPageSlide.For(profileMain).IsMoving && Math.Abs(translation.X) <= 0.01,
                 "compact profile creator opening slide to finish");
         }
         finally

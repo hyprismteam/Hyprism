@@ -1590,6 +1590,9 @@ SPDX-License-Identifier: GPL-3.0-only
   <data name="profiles.wizard.createFailed" xml:space="preserve">
     <value>创建配置文件失败。请重试。</value>
   </data>
+  <data name="profiles.hytaleSessionExpired" xml:space="preserve">
+    <value>Hytale 会话已过期</value>
+  </data>
   <data name="profiles.wizard.loginHytale" xml:space="preserve">
     <value>登录</value>
   </data>
@@ -2498,6 +2501,9 @@ SPDX-License-Identifier: GPL-3.0-only
   </data>
   <data name="instances.newInstanceHint" xml:space="preserve">
     <value>为你的新实例选择分支和游戏版本</value>
+  </data>
+  <data name="instances.hytaleSignInRequired" xml:space="preserve">
+    <value>Hytale 会话已过期。打开「个人资料」并重新登录以加载官方版本。</value>
   </data>
   <data name="instances.noDownloadSourcesHint" xml:space="preserve">
     <value>要下载游戏，请在设置 → 下载中添加镜像源，或登录已购买游戏的 Hytale 账号</value>

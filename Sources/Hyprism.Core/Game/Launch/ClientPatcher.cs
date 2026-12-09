@@ -877,6 +877,24 @@ public class ClientPatcher
         return new PatchResult { Success = true, PatchCount = 0 };
     }
 
+    internal static void PreparePatchBase(string gameDir)
+    {
+        if (IsClientPatched(gameDir) || IsServerJarPatched(gameDir))
+        {
+            var result = RestoreAllFromBackup(gameDir);
+            if (!result.Success)
+                throw new InvalidDataException($"Could not restore a clean patch base: {result.Error}");
+        }
+
+        var clientPath = FindClientPath(gameDir);
+        if (clientPath is not null)
+            File.Delete(GetBackupFilePath(clientPath));
+
+        var serverDirectory = Path.Combine(gameDir, "Server");
+        if (Directory.Exists(serverDirectory))
+            File.Delete(Path.Combine(serverDirectory, "HytaleServer.jar.original"));
+    }
+
     /// <summary>
     /// Sign macOS binary after patching (ad-hoc signature)
     /// </summary>

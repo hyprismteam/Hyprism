@@ -27,10 +27,7 @@ internal static class TokenStore
     public static string GetSessionFilePath(string? profileFolder, string appDir)
     {
         if (profileFolder != null)
-        {
-            Directory.CreateDirectory(profileFolder);
             return LauncherJsonFile.GetPath(profileFolder, SessionFileName, LegacySessionFileName);
-        }
         return GetLegacySessionFilePath(appDir);
     }
 
@@ -51,8 +48,8 @@ internal static class TokenStore
         if (!File.Exists(filePath)) return null;
         try
         {
-            var json = File.ReadAllText(filePath);
-            return JsonSerializer.Deserialize<HytaleAuthSession>(json, JsonDefaults.CaseInsensitive);
+            using var stream = File.Open(filePath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+            return JsonSerializer.Deserialize<HytaleAuthSession>(stream, JsonDefaults.CaseInsensitive);
         }
         catch (Exception ex)
         {
@@ -64,16 +61,25 @@ internal static class TokenStore
     /// <summary>
     /// Persists a <see cref="HytaleAuthSession"/> to the specified file path.
     /// </summary>
-    public static void Save(string filePath, HytaleAuthSession session)
+    /// <returns>True when the replacement session file was saved successfully.</returns>
+    public static bool Save(string filePath, HytaleAuthSession session)
     {
+        var temporaryPath = $"{filePath}.{Guid.NewGuid():N}.tmp";
         try
         {
-            var json = JsonSerializer.Serialize(session, JsonDefaults.Indented);
-            File.WriteAllText(filePath, json);
+            var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write };
+            if (!OperatingSystem.IsWindows())
+                options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+            using (var stream = new FileStream(temporaryPath, options))
+                JsonSerializer.Serialize(stream, session, JsonDefaults.Indented);
+            File.Move(temporaryPath, filePath, overwrite: true);
+            return true;
         }
         catch (Exception ex)
         {
+            Delete(temporaryPath);
             Logger.Warning("TokenStore", $"Failed to save session to '{filePath}': {ex.Message}");
+            return false;
         }
     }
 

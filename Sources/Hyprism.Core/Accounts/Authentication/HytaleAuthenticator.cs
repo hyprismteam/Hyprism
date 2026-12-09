@@ -40,6 +40,7 @@ public class HytaleAuthenticator : IHytaleAuthenticator
     private readonly string _appDir;
     private readonly IConfigStore _configStore;
     private readonly IOAuthCallbackPageRenderer _callbackPageRenderer;
+    private readonly SemaphoreSlim _refreshGate = new(1, 1);
 
     private string? _pendingCodeVerifier;
     private string? _pendingState;
@@ -49,7 +50,28 @@ public class HytaleAuthenticator : IHytaleAuthenticator
     /// <summary>
     /// The current auth session, or null if not logged in
     /// </summary>
-    public HytaleAuthSession? CurrentSession { get; private set; }
+    public HytaleAuthSession? CurrentSession => _currentSession;
+
+    private HytaleAuthSession? _currentSession;
+
+    /// <inheritdoc/>
+    public event Action? SessionStateChanged;
+
+    /// <inheritdoc/>
+    public bool RequiresSignIn(Profile? profile = null)
+    {
+        if (profile is not null)
+            return profile.IsOfficial && !HasSavedRefreshToken(profile);
+
+        if (!string.IsNullOrWhiteSpace(CurrentSession?.RefreshToken))
+            return false;
+
+        var officialProfiles = ReadProfilesCache().Where(candidate => candidate.IsOfficial).ToList();
+        return officialProfiles.Count > 0 && !officialProfiles.Any(HasSavedRefreshToken);
+    }
+
+    private bool HasSavedRefreshToken(Profile profile) =>
+        !string.IsNullOrWhiteSpace(TokenStore.Load(GetProfileSessionPath(profile))?.RefreshToken);
 
     /// <summary>
     /// Creates the official Hytale authentication service and restores the current profile session
@@ -182,7 +204,7 @@ public class HytaleAuthenticator : IHytaleAuthenticator
                 AccountProfiles = [.. allProfiles.Select(p => (p.Username, p.Uuid))]
             };
 
-            CurrentSession = session;
+            _currentSession = session;
 
             Logger.Success("HytaleAuth", $"Logged in as {session.Username} ({session.UUID})");
             return session;
@@ -208,9 +230,10 @@ public class HytaleAuthenticator : IHytaleAuthenticator
     /// </summary>
     public void Logout()
     {
-        CurrentSession = null;
+        _currentSession = null;
         TokenStore.Delete(GetSessionFilePath());
         Logger.Info("HytaleAuth", "Logged out");
+        SessionStateChanged?.Invoke();
     }
 
     /// <summary>
@@ -219,14 +242,14 @@ public class HytaleAuthenticator : IHytaleAuthenticator
     /// <returns>The current authentication status</returns>
     public object GetAuthStatus()
     {
-        if (CurrentSession != null)
+        if (CurrentSession is { } session)
         {
             return new
             {
                 loggedIn = true,
-                username = CurrentSession.Username,
-                uuid = CurrentSession.UUID,
-                accountProfiles = CurrentSession.AccountProfiles.Select(p => new { username = p.Username, uuid = p.Uuid }).ToList()
+                username = session.Username,
+                uuid = session.UUID,
+                accountProfiles = session.AccountProfiles.Select(p => new { username = p.Username, uuid = p.Uuid }).ToList()
             };
         }
         return new { loggedIn = false, username = (string?)null, uuid = (string?)null };
@@ -236,45 +259,15 @@ public class HytaleAuthenticator : IHytaleAuthenticator
     /// Refreshes the access token if expired. Returns a valid session or null
     /// </summary>
     /// <returns>A task that completes with the current valid authentication session, or null when unavailable</returns>
-    public async Task<HytaleAuthSession?> GetValidSessionAsync()
-    {
-        if (CurrentSession == null) return null;
-
-        if (CurrentSession.ExpiresAt <= DateTime.UtcNow.AddMinutes(1))
-        {
-            Logger.Info("HytaleAuth", "Access token expired, refreshing...");
-            var refreshed = await RefreshTokenAsync();
-            if (!refreshed)
-            {
-                Logger.Warning("HytaleAuth", "Token refresh failed, session invalid");
-                Logout();
-                return null;
-            }
-        }
-
-        return CurrentSession;
-    }
+    public Task<HytaleAuthSession?> GetValidSessionAsync() => GetSessionAsync(includeOtherProfiles: false);
 
     /// <summary>
     /// Forces a token refresh regardless of expiry time.
     /// Used when API returns 401/403 indicating token is invalid
     /// </summary>
     /// <returns>A task that completes with true when the operation succeeds; otherwise false</returns>
-    public async Task<bool> ForceRefreshAsync()
-    {
-        if (CurrentSession == null) return false;
-
-        Logger.Info("HytaleAuth", "Forcing token refresh...");
-        var refreshed = await RefreshTokenAsync();
-        if (!refreshed)
-        {
-            Logger.Warning("HytaleAuth", "Forced token refresh failed");
-            return false;
-        }
-
-        Logger.Success("HytaleAuth", "Token refreshed successfully");
-        return true;
-    }
+    public async Task<bool> ForceRefreshAsync() =>
+        await GetSessionAsync(includeOtherProfiles: false, forceRefresh: true) is not null;
 
     /// <summary>
     /// Ensures a valid session with fresh game session tokens for launching.
@@ -287,6 +280,7 @@ public class HytaleAuthenticator : IHytaleAuthenticator
     {
         var session = await GetValidSessionAsync();
         if (session == null) return null;
+        var sessionPath = GetSessionFilePath();
 
         Logger.Info("HytaleAuth", "Creating fresh game session for launch...");
         try
@@ -296,7 +290,8 @@ public class HytaleAuthenticator : IHytaleAuthenticator
             {
                 session.SessionToken = gameSession.SessionToken;
                 session.IdentityToken = gameSession.IdentityToken;
-                SaveSession();
+                if (ReferenceEquals(CurrentSession, session))
+                    TokenStore.Save(sessionPath, session);
                 Logger.Success("HytaleAuth", "Fresh game session tokens obtained");
             }
             else
@@ -435,47 +430,6 @@ public class HytaleAuthenticator : IHytaleAuthenticator
         {
             Logger.Error("HytaleAuth", $"Token exchange exception: {ex.Message}");
             return null;
-        }
-    }
-
-    private async Task<bool> RefreshTokenAsync()
-    {
-        if (CurrentSession?.RefreshToken == null) return false;
-
-        using var content = new FormUrlEncodedContent(new Dictionary<string, string>
-        {
-            ["grant_type"] = "refresh_token",
-            ["refresh_token"] = CurrentSession.RefreshToken,
-            ["client_id"] = ClientId
-        });
-
-        try
-        {
-            using var response = await _httpClient.PostAsync(TokenUrl, content);
-            var json = await response.Content.ReadAsStringAsync();
-
-            if (!response.IsSuccessStatusCode)
-            {
-                Logger.Error("HytaleAuth", $"Token refresh failed ({response.StatusCode}): {json}");
-                return false;
-            }
-
-            var tokenResp = JsonSerializer.Deserialize<TokenResponse>(json);
-            if (tokenResp == null) return false;
-
-            CurrentSession.AccessToken = tokenResp.AccessToken;
-            if (!string.IsNullOrEmpty(tokenResp.RefreshToken))
-                CurrentSession.RefreshToken = tokenResp.RefreshToken;
-            CurrentSession.ExpiresAt = DateTime.UtcNow.AddSeconds(tokenResp.ExpiresIn);
-
-            SaveSession();
-            Logger.Info("HytaleAuth", "Token refreshed successfully");
-            return true;
-        }
-        catch (Exception ex)
-        {
-            Logger.Error("HytaleAuth", $"Token refresh exception: {ex.Message}");
-            return false;
         }
     }
 
@@ -627,32 +581,6 @@ public class HytaleAuthenticator : IHytaleAuthenticator
         catch { return []; }
     }
 
-    private async Task<List<Profile>> ReadProfilesCacheAsync(CancellationToken cancellationToken)
-    {
-        try
-        {
-            var path = LauncherJsonFile.GetPath(
-                LauncherUtilities.GetProfilesRoot(_appDir),
-                "Profiles.json",
-                "profiles.json");
-            if (!File.Exists(path))
-                return [];
-
-            var json = await File.ReadAllTextAsync(path, cancellationToken);
-            return JsonSerializer.Deserialize<List<Profile>>(
-                json,
-                JsonDefaults.CaseInsensitive) ?? [];
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch
-        {
-            return [];
-        }
-    }
-
     /// <summary>
     /// Gets the profile folder path for the current active profile.
     /// Returns null if no profile is active
@@ -682,130 +610,153 @@ public class HytaleAuthenticator : IHytaleAuthenticator
     /// </summary>
     public void ReloadSessionForCurrentProfile()
     {
-        CurrentSession = null;
         LoadSession();
         Logger.Info("HytaleAuth", CurrentSession != null
             ? $"Reloaded session for profile, user: {CurrentSession.Username}"
             : "No session for current profile");
     }
 
-    /// <summary>
-    /// Gets a valid session from any official profile (not just the active one).
-    /// Used for fetching version info when the current profile may not be official
-    /// </summary>
-    /// <returns>A task that completes with the valid official session, or null when unavailable</returns>
-    public async Task<HytaleAuthSession?> GetValidOfficialSessionAsync(CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
+    /// <inheritdoc/>
+    public Task<HytaleAuthSession?> GetValidOfficialSessionAsync(CancellationToken cancellationToken = default)
+        => GetSessionAsync(includeOtherProfiles: true, cancellationToken);
 
-        if (CurrentSession != null)
+    internal Task<HytaleAuthSession?> RefreshOfficialSessionAsync(
+        string rejectedAccessToken, CancellationToken cancellationToken)
+        => GetSessionAsync(includeOtherProfiles: true, cancellationToken, rejectedAccessToken: rejectedAccessToken);
+
+    private string GetProfileSessionPath(Profile profile) => TokenStore.GetSessionFilePath(
+        LauncherUtilities.GetProfileFolderPath(_appDir, profile, createIfMissing: false), _appDir);
+
+    private async Task<HytaleAuthSession?> GetSessionAsync(
+        bool includeOtherProfiles,
+        CancellationToken cancellationToken = default,
+        bool forceRefresh = false,
+        string? rejectedAccessToken = null)
+    {
+        await _refreshGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
         {
-            var validSession = await GetValidSessionAsync();
-            cancellationToken.ThrowIfCancellationRequested();
-            if (validSession != null)
+            var current = CurrentSession;
+            var currentPath = GetSessionFilePath();
+            if (current is not null &&
+                await GetUsableSessionAsync(current, currentPath, forceRefresh, rejectedAccessToken, cancellationToken)
+                    .ConfigureAwait(false) is { } valid)
             {
-                return validSession;
+                return valid;
             }
+
+            if (!includeOtherProfiles)
+                return null;
+
+            foreach (var profile in ReadProfilesCache().Where(candidate => candidate.IsOfficial))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var path = GetProfileSessionPath(profile);
+                if (current is not null && string.Equals(currentPath, path, StringComparison.Ordinal))
+                    continue;
+
+                if (TokenStore.Load(path) is { } saved &&
+                    await GetUsableSessionAsync(saved, path, forceRefresh: false, rejectedAccessToken, cancellationToken)
+                        .ConfigureAwait(false) is { } usable)
+                {
+                    return usable;
+                }
+            }
+
+            return null;
+        }
+        finally
+        {
+            _refreshGate.Release();
+        }
+    }
+
+    private async Task<HytaleAuthSession?> GetUsableSessionAsync(
+        HytaleAuthSession session, string path, bool forceRefresh, string? rejectedAccessToken,
+        CancellationToken cancellationToken)
+    {
+        if (!NeedsRefresh(session, forceRefresh, rejectedAccessToken))
+            return session;
+
+        using var refreshLock = await ExclusiveFileLock.AcquireAsync(
+            Path.Combine(_appDir, "Runtime", "HytaleRefresh.lock"), TimeSpan.FromMinutes(2), cancellationToken)
+            .ConfigureAwait(false);
+        var saved = TokenStore.Load(path);
+        if (saved is not null &&
+            (saved.RefreshToken != session.RefreshToken || saved.AccessToken != session.AccessToken))
+        {
+            Interlocked.CompareExchange(ref _currentSession, saved, session);
+            session = saved;
+            if (!NeedsRefresh(session, forceRefresh, rejectedAccessToken))
+                return session;
         }
 
-        var officialProfiles = (await ReadProfilesCacheAsync(cancellationToken))
-            .Where(p => p.IsOfficial)
-            .ToList();
-        if (officialProfiles.Count == 0)
+        var (tokens, rejected) = await RequestRefreshAsync(session.RefreshToken, cancellationToken)
+            .ConfigureAwait(false);
+
+        // A browser sign-in may have saved new credentials while the refresh request was in flight.
+        var latest = TokenStore.Load(path);
+        if (latest?.RefreshToken != saved?.RefreshToken || latest?.AccessToken != saved?.AccessToken)
+            return null;
+
+        if (rejected)
         {
-            Logger.Debug("HytaleAuth", "No official profiles found");
+            TokenStore.Delete(path);
+            Interlocked.CompareExchange(ref _currentSession, null, session);
+            Logger.Warning("HytaleAuth", "Official Hytale credentials were rejected. Sign-in is required");
+            SessionStateChanged?.Invoke();
             return null;
         }
 
-        foreach (var profile in officialProfiles)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
+        if (tokens is null)
+            return null;
 
-            var profileDir = LauncherUtilities.GetProfileFolderPath(_appDir, profile, createIfMissing: false, migrateLegacyByName: true);
-            var sessionPath = TokenStore.GetSessionFilePath(profileDir, _appDir);
-
-            if (!File.Exists(sessionPath))
-            {
-                continue;
-            }
-
-            try
-            {
-                var json = await File.ReadAllTextAsync(sessionPath, cancellationToken);
-                var session = JsonSerializer.Deserialize<HytaleAuthSession>(json, JsonDefaults.CaseInsensitive);
-                if (session == null || string.IsNullOrEmpty(session.RefreshToken))
-                {
-                    continue;
-                }
-
-                if (session.ExpiresAt <= DateTime.UtcNow.AddMinutes(1))
-                {
-                    Logger.Info("HytaleAuth", $"Refreshing token for official profile '{profile.Name}'...");
-                    var refreshed = await RefreshTokenForSessionAsync(session, cancellationToken);
-                    if (!refreshed)
-                    {
-                        Logger.Warning("HytaleAuth", $"Failed to refresh token for profile '{profile.Name}'");
-                        continue;
-                    }
-
-                    var updatedJson = JsonSerializer.Serialize(session, JsonDefaults.Indented);
-                    await File.WriteAllTextAsync(sessionPath, updatedJson, cancellationToken);
-                }
-
-                Logger.Info("HytaleAuth", $"Using official profile '{profile.Name}' for API access");
-                return session;
-            }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-            {
-                throw;
-            }
-            catch (Exception ex)
-            {
-                Logger.Warning("HytaleAuth", $"Failed to load session for profile '{profile.Name}': {ex.Message}");
-            }
-        }
-
-        Logger.Warning("HytaleAuth", "No valid official session found in any profile");
-        return null;
+        session.AccessToken = tokens.AccessToken;
+        if (!string.IsNullOrEmpty(tokens.RefreshToken))
+            session.RefreshToken = tokens.RefreshToken;
+        session.ExpiresAt = DateTime.UtcNow.AddSeconds(tokens.ExpiresIn);
+        TokenStore.Save(path, session);
+        Logger.Info("HytaleAuth", "Token refreshed successfully");
+        return session;
     }
 
-    /// <summary>
-    /// Refreshes token for a specific session (not necessarily the current one)
-    /// </summary>
-    private async Task<bool> RefreshTokenForSessionAsync(
-        HytaleAuthSession session,
-        CancellationToken cancellationToken)
+    private static bool NeedsRefresh(HytaleAuthSession session, bool forceRefresh, string? rejectedAccessToken) =>
+        forceRefresh || session.ExpiresAt <= DateTime.UtcNow.AddMinutes(1) ||
+        string.IsNullOrWhiteSpace(session.AccessToken) || string.IsNullOrWhiteSpace(session.RefreshToken) ||
+        session.AccessToken == rejectedAccessToken;
+
+    private async Task<(TokenResponse? Tokens, bool Rejected)> RequestRefreshAsync(
+        string refreshToken, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrEmpty(session.RefreshToken)) return false;
+        if (string.IsNullOrWhiteSpace(refreshToken))
+            return (null, true);
 
         using var content = new FormUrlEncodedContent(new Dictionary<string, string>
         {
             ["grant_type"] = "refresh_token",
-            ["refresh_token"] = session.RefreshToken,
+            ["refresh_token"] = refreshToken,
             ["client_id"] = ClientId
         });
 
         try
         {
-            using var response = await _httpClient.PostAsync(TokenUrl, content, cancellationToken);
-            var json = await response.Content.ReadAsStringAsync(cancellationToken);
-
+            using var response = await _httpClient.PostAsync(TokenUrl, content, cancellationToken).ConfigureAwait(false);
+            var json = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
             {
-                Logger.Error("HytaleAuth", $"Token refresh failed ({response.StatusCode}): {json}");
-                return false;
+                Logger.Warning("HytaleAuth", $"Token refresh failed ({response.StatusCode})");
+                if (response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized)
+                {
+                    using var error = JsonDocument.Parse(json);
+                    return (null, error.RootElement.ValueKind == JsonValueKind.Object &&
+                        error.RootElement.TryGetProperty("error", out var code) &&
+                        code.ValueKind == JsonValueKind.String && code.ValueEquals("invalid_grant"));
+                }
+                return (null, false);
             }
 
-            var tokenResp = JsonSerializer.Deserialize<TokenResponse>(json);
-            if (tokenResp == null) return false;
-
-            session.AccessToken = tokenResp.AccessToken;
-            if (!string.IsNullOrEmpty(tokenResp.RefreshToken))
-                session.RefreshToken = tokenResp.RefreshToken;
-            session.ExpiresAt = DateTime.UtcNow.AddSeconds(tokenResp.ExpiresIn);
-
-            Logger.Info("HytaleAuth", "Token refreshed successfully for session");
-            return true;
+            var tokens = JsonSerializer.Deserialize<TokenResponse>(json);
+            return (string.IsNullOrWhiteSpace(tokens?.AccessToken) ? null : tokens, false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -813,20 +764,14 @@ public class HytaleAuthenticator : IHytaleAuthenticator
         }
         catch (Exception ex)
         {
-            Logger.Error("HytaleAuth", $"Token refresh exception: {ex.Message}");
-            return false;
+            Logger.Warning("HytaleAuth", $"Token refresh exception: {ex.Message}");
+            return (null, false);
         }
-    }
-
-    private void SaveSession()
-    {
-        if (CurrentSession == null) return;
-        TokenStore.Save(GetSessionFilePath(), CurrentSession);
     }
 
     private void LoadSession()
     {
-        CurrentSession = TokenStore.Load(GetSessionFilePath());
+        _currentSession = TokenStore.Load(GetSessionFilePath());
         if (CurrentSession != null)
             Logger.Info("HytaleAuth", $"Restored session for {CurrentSession.Username}");
     }
@@ -837,7 +782,8 @@ public class HytaleAuthenticator : IHytaleAuthenticator
     /// </summary>
     public void SaveCurrentSession()
     {
-        SaveSession();
+        if (CurrentSession is { } session && TokenStore.Save(GetSessionFilePath(), session))
+            SessionStateChanged?.Invoke();
     }
 
     /// <summary>
@@ -848,7 +794,7 @@ public class HytaleAuthenticator : IHytaleAuthenticator
     /// <returns>True if the session was saved successfully</returns>
     public bool SaveSessionToProfile(Profile profile)
     {
-        if (CurrentSession == null)
+        if (CurrentSession is not { } session)
         {
             Logger.Warning("HytaleAuth", "Cannot save session: no current session");
             return false;
@@ -859,9 +805,10 @@ public class HytaleAuthenticator : IHytaleAuthenticator
             var profileDir = LauncherUtilities.GetProfileFolderPath(_appDir, profile, createIfMissing: true);
             var sessionPath = TokenStore.GetSessionFilePath(profileDir, _appDir);
 
-            var json = JsonSerializer.Serialize(CurrentSession, JsonDefaults.Indented);
-            File.WriteAllText(sessionPath, json);
+            if (!TokenStore.Save(sessionPath, session))
+                return false;
 
+            SessionStateChanged?.Invoke();
             Logger.Success("HytaleAuth", $"Saved Hytale session to profile '{profile.Name}'");
             return true;
         }

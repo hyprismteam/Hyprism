@@ -22,6 +22,7 @@ public partial class ButlerClient : IButlerClient
     private readonly string _butlerDir;
     private readonly string _cacheDir;
     private static readonly HttpClient HttpClient = new() { Timeout = TimeSpan.FromMinutes(5) };
+    private string ManagedButlerPath => Path.Combine(_butlerDir, OperatingSystem.IsWindows() ? "butler.exe" : "butler");
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ButlerClient"/> class.
@@ -37,10 +38,12 @@ public partial class ButlerClient : IButlerClient
     }
 
     /// <inheritdoc/>
-    public string GetButlerPath()
+    public string GetButlerPath() => GetConfiguredButlerPath() ?? ManagedButlerPath;
+
+    private static string? GetConfiguredButlerPath()
     {
-        string name = RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? "butler.exe" : "butler";
-        return Path.Combine(_butlerDir, name);
+        var path = Environment.GetEnvironmentVariable("HYPRISM_BUTLER_PATH");
+        return string.IsNullOrWhiteSpace(path) ? null : Path.GetFullPath(path);
     }
 
     /// <inheritdoc/>
@@ -60,31 +63,34 @@ public partial class ButlerClient : IButlerClient
         Directory.CreateDirectory(_butlerDir);
         Directory.CreateDirectory(_cacheDir);
 
-        string butlerPath = GetButlerPath();
+        var configuredPath = GetConfiguredButlerPath();
+        var butlerPath = configuredPath ?? ManagedButlerPath;
+        var butlerExists = File.Exists(butlerPath);
 
-        if (File.Exists(butlerPath))
+        if (butlerExists && await VerifyButlerWorksAsync(butlerPath, cancellationToken))
         {
-            if (await VerifyButlerWorksAsync(butlerPath, cancellationToken))
+            progressCallback?.Invoke(100, "launch.detail.butler_ready");
+            return butlerPath;
+        }
+
+        if (configuredPath is not null)
+            throw new InvalidOperationException($"Butler at '{configuredPath}' (HYPRISM_BUTLER_PATH) could not run 'version'.");
+
+        if (butlerExists)
+        {
+            Logger.Warning("Butler", "Butler exists but is not working, re-downloading...");
+            try
             {
-                progressCallback?.Invoke(100, "launch.detail.butler_ready");
-                return butlerPath;
+                File.Delete(butlerPath);
+                if (Directory.Exists(_butlerDir))
+                {
+                    Directory.Delete(_butlerDir, true);
+                    Directory.CreateDirectory(_butlerDir);
+                }
             }
-            else
+            catch (Exception ex)
             {
-                Logger.Warning("Butler", "Butler exists but is not working, re-downloading...");
-                try
-                {
-                    File.Delete(butlerPath);
-                    if (Directory.Exists(_butlerDir))
-                    {
-                        Directory.Delete(_butlerDir, true);
-                        Directory.CreateDirectory(_butlerDir);
-                    }
-                }
-                catch (Exception ex)
-                {
-                    Logger.Warning("Butler", $"Failed to clean up: {ex.Message}");
-                }
+                Logger.Warning("Butler", $"Failed to clean up: {ex.Message}");
             }
         }
 

@@ -348,6 +348,9 @@ SPDX-License-Identifier: GPL-3.0-only
   <data name="instances.newInstanceHint" xml:space="preserve">
     <value>Выберите ветку и версию игры для нового экземпляра</value>
   </data>
+  <data name="instances.hytaleSignInRequired" xml:space="preserve">
+    <value>Сессия Hytale истекла. Откройте «Профили» и войдите повторно, чтобы загрузить официальные версии.</value>
+  </data>
   <data name="instances.noDownloadSourcesHint" xml:space="preserve">
     <value>Чтобы загрузить игру, добавьте зеркало в разделе «Настройки» → «Загрузки» или войдите в аккаунт Hytale, на котором куплена игра</value>
   </data>
@@ -1706,6 +1709,9 @@ SPDX-License-Identifier: GPL-3.0-only
   </data>
   <data name="profiles.wizard.createFailed" xml:space="preserve">
     <value>Не удалось создать профиль. Попробуйте ещё раз</value>
+  </data>
+  <data name="profiles.hytaleSessionExpired" xml:space="preserve">
+    <value>Сессия Hytale истекла</value>
   </data>
   <data name="profiles.wizard.loginHytale" xml:space="preserve">
     <value>Войти</value>
