@@ -124,10 +124,13 @@ public sealed class DocumentationScreenshotTests
         });
 
         var versions = new Mock<IGameVersionCatalog>();
+        var authenticator = new Mock<IHytaleAuthenticator>();
+        var sessionExpired = false;
+        authenticator.Setup(service => service.RequiresSignIn(It.IsAny<Profile?>())).Returns(() => sessionExpired);
         versions.Setup(service => service.HasDownloadSources()).Returns(true);
         versions
             .Setup(service => service.GetVersionListAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync([72, 71, 70]);
+            .ReturnsAsync(() => sessionExpired ? [] : [72, 71, 70]);
         versions
             .Setup(service => service.ProbeSourceAvailabilityAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new MirrorSpeedTestResult
@@ -142,7 +145,8 @@ public sealed class DocumentationScreenshotTests
             httpClient,
             mirrorCatalog,
             versions.Object,
-            language);
+            language,
+            authenticator: authenticator.Object);
         var window = new MainWindow
         {
             Width = WindowWidth,
@@ -292,6 +296,27 @@ public sealed class DocumentationScreenshotTests
         await WaitFramesAsync(16);
 
         await CapturePageAsync("profiles", "profiles.png");
+
+        sessionExpired = true;
+        await CapturePageAsync("profiles", "profile-session-expired.png", () =>
+        {
+            viewModel.Profiles.SelectProfileCommand.Execute(viewModel.Profiles.Profiles.Single(profile => profile.IsOfficial));
+        });
+        Assert.True(viewModel.Profiles.SelectedProfileRequiresSignIn);
+
+        viewModel.NavigateCommand.Execute("instances");
+        await WaitFramesAsync(20);
+        viewModel.Instances.OpenEmptyInstanceDownloadCommand.Execute(null);
+        await AvaloniaTestWait.UntilAsync(
+            () => creator.StepControl(InstanceWizardStage.Download).IsEffectivelyVisible &&
+                  creator.StepControl(InstanceWizardStage.Download).Opacity >= 0.99,
+            "instance version picker to show the sign-in hint");
+        Assert.True(viewModel.Instances.ShowVersionSignInHint);
+        await WaitFramesAsync(20);
+        Assert.True(creator.FindControl<TextBlock>("VersionSignInMessage")!.IsEffectivelyVisible);
+        Capture(window, Path.Combine(outputDirectory, "instances-session-expired.png"));
+        viewModel.Instances.CloseInstanceCreatorCommand.Execute(null);
+        sessionExpired = false;
 
         await CapturePageAsync("news", "news.png");
         if (viewModel.FeaturedNews is not null)

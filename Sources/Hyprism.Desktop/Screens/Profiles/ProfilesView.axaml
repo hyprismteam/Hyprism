@@ -430,6 +430,14 @@ SPDX-License-Identifier: GPL-3.0-only
                   </Grid>
                 </Border>
 
+                <controls:NoteCard IsVisible="{Binding SelectedProfileRequiresSignIn}"
+                                   Classes="important"
+                                   Title="{Binding SessionExpiredLabel}">
+                  <Button Classes="wizardAction create" HorizontalAlignment="Left"
+                          Content="{Binding SignInLabel}"
+                          Command="{Binding ReconnectOfficialProfileCommand}" />
+                </controls:NoteCard>
+
                 <controls:NoteCard IsVisible="{Binding SelectedProfile.IsOfficial}"
                                    Classes="note"
                                    Title="{Binding NoteTitle}">

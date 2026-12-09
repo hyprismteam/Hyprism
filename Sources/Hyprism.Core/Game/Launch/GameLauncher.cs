@@ -206,8 +206,11 @@ public partial class GameLauncher : IGameLauncher
         var onlineMode = CurrentConfig.OnlineMode;
         var configuredAuthDomain = CurrentConfig.AuthDomain;
         ILocalNodeService? localNode = null;
-        using var officialLaunchGate = isOfficialProfile ? new OfficialLaunchGate() : null;
-        officialLaunchGate?.Enter();
+        // Keep the account check and process registration serialized across launcher processes.
+        using var officialLaunchGate = isOfficialProfile
+            ? await ExclusiveFileLock.AcquireAsync(Path.Combine(_appDir, "Runtime", "OfficialLaunch.lock"),
+                TimeSpan.FromMinutes(2), ct)
+            : null;
 
         var effectiveAuthDomain = GetEffectiveCustomAuthDomain(logFallback: false, configuredAuthDomain);
 
@@ -259,7 +262,7 @@ public partial class GameLauncher : IGameLauncher
 
         Logger.Info("Game", $"Using UUID for selected profile '{profileName}': {sessionUuid}");
 
-        var (identityToken, sessionToken, authPlayerName) = await AuthenticateAsync(
+        var (identityToken, sessionToken, authPlayerName, officialAccountId) = await AuthenticateAsync(
             sessionUuid,
             profileName,
             authorizationUriPresenter,
@@ -307,7 +310,7 @@ public partial class GameLauncher : IGameLauncher
             launchPlayerName,
             trackedInstanceId,
             currentProfile.Id,
-            currentProfile.IsOfficial ? _hytaleGameSessionAuthenticator.CurrentSession?.AccountOwnerId : null,
+            officialAccountId,
             isOfficialProfile,
             onlineMode,
             localNode,
@@ -587,7 +590,7 @@ public partial class GameLauncher : IGameLauncher
         }
     }
 
-    private async Task<(string? identityToken, string? sessionToken, string? authPlayerName)> AuthenticateAsync(
+    private async Task<(string? identityToken, string? sessionToken, string? authPlayerName, string? officialAccountId)> AuthenticateAsync(
         string sessionUuid,
         string profileName,
         AuthUriPresenter? authorizationUriPresenter,
@@ -642,14 +645,14 @@ public partial class GameLauncher : IGameLauncher
                     Logger.Success("Game", "Official Hytale identity token obtained");
                 else
                     Logger.Warning("Game", "Could not obtain Hytale session tokens. The game may show SESSION EXPIRED");
+
+                return (identityToken, sessionToken, authPlayerName, session.AccountOwnerId);
             }
             catch (Exception ex) when (ex is not InvalidOperationException)
             {
                 Logger.Error("Game", $"Hytale auth error: {ex.Message}");
                 throw;
             }
-
-            return (identityToken, sessionToken, authPlayerName);
         }
 
         if (!onlineMode)
@@ -661,7 +664,7 @@ public partial class GameLauncher : IGameLauncher
                 profileName,
                 cancellationToken);
             Logger.Success("Game", $"Local Node OmniAuth session created, expires at {omniSession.ExpiresAt:O}");
-            return (omniSession.IdentityToken, omniSession.SessionToken, profileName);
+            return (omniSession.IdentityToken, omniSession.SessionToken, profileName, null);
         }
 
         var effectiveAuthDomain = GetEffectiveCustomAuthDomain(logFallback: true, configuredAuthDomain);
@@ -693,7 +696,7 @@ public partial class GameLauncher : IGameLauncher
             throw;
         }
 
-        return (identityToken, sessionToken, authPlayerName);
+        return (identityToken, sessionToken, authPlayerName, null);
     }
 
     private void EnsureOfficialAccountIsAvailable(string? accountOwnerId)

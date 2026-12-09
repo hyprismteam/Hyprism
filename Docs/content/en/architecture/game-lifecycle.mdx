@@ -20,11 +20,17 @@ Desktop instance action
   -> GameProcessTracker and per-instance logs
 ```
 
-`GameInstallationWorkflow` rejects concurrent installation work for the same instance. Every instance targets an explicit branch and numeric version. It records `PendingVersion` before modifying an installation so an interrupted update can be resumed. An installed instance whose metadata matches the selected version uses a fast path without contacting version sources or mirrors
+`GameInstallationWorkflow` rejects duplicate installation requests for an instance and serializes game file preparation across launcher processes. Every instance targets an explicit branch and numeric version. `PendingVersion` records the intended build while the files are prepared. The workflow resumes an interrupted placement before it starts the game. An installed instance whose metadata matches the selected build launches without contacting version sources or mirrors.
 
 `GameVersionCatalog` selects a mirror and resolves its request headers for the selected download URL. `GameInstallationWorkflow` and `PatchManager` pass those headers to `HttpFileDownloader` for file size checks and transfers. Mirror discovery and availability checks use the same launcher version placeholders. See [mirror definitions](/reference/mirrors) for discovery methods and header fields.
 
-Game payloads are cached under `Cache/Game/Downloads`. Transfer and patching propagate cancellation through network I/O, writes, extraction, and process waits. A successful installation automatically starts the game
+Game payloads are cached under `Cache/Game/Downloads` during download and extraction. Transfer and patching propagate cancellation through network I/O, writes, extraction, and process waits. A successful installation automatically starts the game.
+
+### Shared game files {/* #shared-game-files */}
+
+`GameBuildStore` keeps a clean extracted build per platform, architecture, branch, and build number [under the instance root](/architecture/data-and-cache). The first installation prepares the build in a private directory before publishing it. Additional instances can use the completed build without downloading or extracting it again. A differential update runs Butler against a private copy of the old build. The finished build can share byte-identical files with a nearby build.
+
+Instance directories retain the game layout expected by the client and the package exporter. Hyprism uses copy-on-write clones on supported Linux and macOS filesystems, hard links for static game files, or independent copies. The client executable, server patch backups, and generated ahead-of-time (AOT) cache files stay private. Hyprism also keeps the macOS app bundle private when cloning is unavailable because code signing can modify the bundle. Game file placement keeps `UserData` and instance metadata in their original directory. Existing installations and imported packages can run from their own files.
 
 `InstancePackageService` exports a selected instance as a metadata manifest or an archive of selected files. The Desktop instance wizard chooses the content and destination. `InstanceRepository` imports ZIP contents and registers the resulting instance; JSON import creates an uninstalled instance from its metadata. See [instance packages](/reference/instance-packages) for the package layout.
 
@@ -50,7 +56,7 @@ The launcher builds Java arguments, GPU overrides, DualAuth settings, and user e
 
 `GameProcessTracker` persists PID, process start time, instance, profile, and authentication owner. On restart, it restores a live process only when its start time matches within 100 milliseconds. This accounts for small differences in process start times reported by separate launcher processes while rejecting stale records from ordinary PID reuse.
 
-Different instances may run together. The same instance cannot run twice, and official authentication permits only one running client per Hytale account owner
+Different instances may run together. The same instance cannot run twice, and official authentication permits only one running client per Hytale account owner. A file lock serializes official authentication and registration in the process registry across launchers that share the same application data directory.
 
 After an autonomous game starts, Local Node transfers lifetime ownership from the launcher to the game PID. On exit, the launcher reconciles play time and cleanup; Local Node stops when its attached game exits
 

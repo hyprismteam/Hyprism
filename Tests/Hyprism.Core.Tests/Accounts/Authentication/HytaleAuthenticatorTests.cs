@@ -11,6 +11,61 @@ namespace Hyprism.Core.Tests.Accounts.Authentication;
 
 public sealed class HytaleAuthenticatorTests
 {
+    [Theory]
+    [InlineData(true, HttpStatusCode.BadRequest, "{\"error\":\"invalid_grant\"}", true)]
+    [InlineData(false, HttpStatusCode.BadRequest, "{\"error\":\"invalid_grant\"}", true)]
+    [InlineData(true, HttpStatusCode.ServiceUnavailable, "{}", false)]
+    public async Task RejectedRefreshRequiresSignInAndTransientFailurePreservesSession(
+        bool activeProfile, HttpStatusCode status, string body, bool requiresSignIn)
+    {
+        var appDir = Path.Combine(Path.GetTempPath(), $"hyprism-auth-{Guid.NewGuid():N}");
+        var profile = new Profile { Id = Guid.NewGuid().ToString(), Name = "Player", IsOfficial = true };
+        var profileDirectory = LauncherUtilities.GetProfileFolderPath(appDir, profile);
+        var sessionPath = Path.Combine(profileDirectory, "HytaleSession.json");
+        var config = new Mock<IConfigStore>();
+        config.SetupGet(store => store.Configuration).Returns(new Config
+        {
+            SelectedProfileId = activeProfile ? profile.Id : string.Empty
+        });
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var ct = cancellation.Token;
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(appDir, "Profiles", "Profiles.json"),
+                JsonSerializer.Serialize(new[] { profile }), ct);
+            await File.WriteAllTextAsync(sessionPath, JsonSerializer.Serialize(new HytaleAuthSession
+            {
+                AccessToken = "expired-access",
+                RefreshToken = "saved-refresh",
+                ExpiresAt = DateTime.UtcNow.AddMinutes(-5)
+            }), ct);
+            using var client = new HttpClient(new RefreshHandler(status, body));
+            var auth = new HytaleAuthenticator(client, appDir, config.Object);
+            var stateChanges = 0;
+            auth.SessionStateChanged += () => stateChanges++;
+
+            Assert.False(auth.RequiresSignIn(profile));
+            Assert.Null(await auth.GetValidOfficialSessionAsync(ct));
+
+            Assert.Equal(requiresSignIn ? 1 : 0, stateChanges);
+            Assert.Equal(requiresSignIn, auth.RequiresSignIn());
+            Assert.Equal(!requiresSignIn, File.Exists(sessionPath));
+            Assert.Equal(requiresSignIn, new HytaleAuthenticator(client, appDir, config.Object).RequiresSignIn(profile));
+            if (activeProfile)
+                Assert.Equal(!requiresSignIn, auth.CurrentSession is not null);
+        }
+        finally
+        {
+            Directory.Delete(appDir, recursive: true);
+        }
+    }
+
+    private sealed class RefreshHandler(HttpStatusCode status, string body) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => Task.FromResult(new HttpResponseMessage(status) { Content = new StringContent(body) });
+    }
+
     [Fact]
     public void SessionJson_WritesPascalCaseAndReadsLegacySnakeCase()
     {

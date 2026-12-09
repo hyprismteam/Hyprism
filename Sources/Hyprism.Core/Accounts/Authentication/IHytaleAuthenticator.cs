@@ -17,6 +17,19 @@ public interface IHytaleAuthenticator
     HytaleAuthSession? CurrentSession { get; }
 
     /// <summary>
+    /// Raised when a saved official session is invalidated or restored.
+    /// </summary>
+    event Action? SessionStateChanged;
+
+    /// <summary>
+    /// Checks whether an official profile needs sign-in. With no profile specified,
+    /// checks whether official profiles exist and all of them need sign-in.
+    /// </summary>
+    /// <param name="profile">The official profile to check, or null to check all official profiles.</param>
+    /// <returns>True when the requested profile or the official download source requires sign-in.</returns>
+    bool RequiresSignIn(Profile? profile = null);
+
+    /// <summary>
     /// Initiates an OAuth 2.0 login flow with PKCE. The host presents the generated authorization URI
     /// </summary>
     /// <param name="authorizationUriPresenter">Host callback that opens the authorization URI and reports whether the operating system accepted it</param>

@@ -10,6 +10,7 @@ using CommunityToolkit.Mvvm.Input;
 using Hyprism.Desktop.Controls;
 using Hyprism.Desktop.Localization;
 using Hyprism.Desktop.Platform;
+using Hyprism.Core.Accounts;
 using Hyprism.Core.Application.Ports;
 using Hyprism.Core.Application.Progress;
 using Hyprism.Core.Game;
@@ -38,6 +39,7 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
     private readonly IExternalUriLauncher _uriLauncher;
     private readonly IFilePicker? _filePicker;
     private readonly IGameVersionCatalog? _versionCatalog;
+    private readonly IHytaleAuthenticator? _authenticator;
     private readonly IModManager? _modManager;
     private readonly IGameConsoleService? _gameConsole;
     private readonly LogSessionPaths? _logSession;
@@ -263,10 +265,12 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanCreateInstance))]
+    [NotifyPropertyChangedFor(nameof(ShowVersionSignInHint))]
     private bool _isInstanceVersionsLoading;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanCreateInstance))]
+    [NotifyPropertyChangedFor(nameof(ShowVersionSignInHint))]
     private InstanceVersionItemViewModel? _selectedNewInstanceVersion;
 
     [ObservableProperty]
@@ -469,7 +473,8 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
         IModManager? modManager = null,
         RemoteImageCache? remoteImageCache = null,
         IGameConsoleService? gameConsole = null,
-        LogSessionPaths? logSession = null)
+        LogSessionPaths? logSession = null,
+        IHytaleAuthenticator? authenticator = null)
     {
         _instances = instances;
         _gameLaunchCoordinator = gameLaunchCoordinator;
@@ -479,6 +484,7 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
         _uriLauncher = uriLauncher;
         _filePicker = filePicker;
         _versionCatalog = versionCatalog;
+        _authenticator = authenticator;
         _modManager = modManager;
         _gameConsole = gameConsole;
         _logSession = logSession;
@@ -486,6 +492,8 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
         _remoteImageCache = remoteImageCache;
         _localizer = localizer;
         _localizer.LanguageChanged += ApplyLanguage;
+        if (_authenticator is not null)
+            _authenticator.SessionStateChanged += OnOfficialSessionStateChanged;
 
         _progress.DownloadProgressChanged += OnDownloadProgressChanged;
         _progress.OperationErrorOccurred += OnOperationErrorOccurred;
@@ -539,7 +547,10 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
     public string NewInstanceHint => _localizer["instances.newInstanceHint"];
     public string CreateInstanceHint => _localizer["instances.createInstanceHint"];
     public string NoDownloadSourcesTitle => _localizer["onboarding.warning.title"];
-    public string NoDownloadSourcesHint => _localizer["instances.noDownloadSourcesHint"];
+    public string NoDownloadSourcesHint => OfficialSignInRequired
+        ? VersionSignInHint
+        : _localizer["instances.noDownloadSourcesHint"];
+    public string VersionSignInHint => _localizer["instances.hytaleSignInRequired"];
     public string InstanceBranchHint => _localizer["instances.branchHint"];
     public string InstanceVersionHint => _localizer["instances.versionHint"];
     public string CancelLabel => _localizer["common.cancel"];
@@ -743,12 +754,25 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
     public bool HasInstances => AllInstances.Count > 0;
     public bool HasDownloadSources => _versionCatalog?.HasDownloadSources() ?? true;
     public bool HasNoDownloadSources => !HasDownloadSources;
+    public bool ShowDownloadChoiceSignInHint => HasNoDownloadSources && OfficialSignInRequired;
+    public bool ShowVersionSignInHint => !IsInstanceVersionsLoading && SelectedNewInstanceVersion is null &&
+        OfficialSignInRequired;
+    private bool OfficialSignInRequired => _authenticator?.RequiresSignIn() == true;
 
     public void RefreshDownloadSourceAvailability()
     {
         OnPropertyChanged(nameof(HasDownloadSources));
         OnPropertyChanged(nameof(HasNoDownloadSources));
+        OnPropertyChanged(nameof(NoDownloadSourcesHint));
+        OnPropertyChanged(nameof(ShowDownloadChoiceSignInHint));
+        OnPropertyChanged(nameof(ShowVersionSignInHint));
     }
+
+    private void OnOfficialSessionStateChanged() => Dispatcher.UIThread.Post(() =>
+    {
+        if (Volatile.Read(ref _isDisposed) == 0)
+            RefreshDownloadSourceAvailability();
+    });
     public bool HasSelectedInstance => _selectedInstance is not null;
     public bool HasManagedInstance => _managedInstance is not null;
     public bool HasAvailableInstanceVersions => AvailableInstanceVersions.Count > 0;
@@ -4262,6 +4286,8 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
         _managedInstanceActionTimer.Tick -= OnManagedInstanceActionTimerTick;
         if (_gameConsole is not null)
             _gameConsole.LineReceived -= OnConsoleLineReceived;
+        if (_authenticator is not null)
+            _authenticator.SessionStateChanged -= OnOfficialSessionStateChanged;
         UnsubscribeInstalledModItems();
         RestartModIconFetch();
         _modIconsCancellation.Dispose();
