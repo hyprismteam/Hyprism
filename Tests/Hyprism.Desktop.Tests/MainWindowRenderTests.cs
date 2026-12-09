@@ -1880,12 +1880,10 @@ public sealed class MainWindowRenderTests
                 ]
             }
         ]));
-        var item = Assert.Single(block.ListItems);
-        var control = new NewsRichTextBlock { Nodes = item.Nodes };
+        var control = new NewsRichTextBlock { Nodes = block.Nodes };
         control.Measure(new Size(820, double.PositiveInfinity));
 
-        Assert.NotNull(control.Inlines);
-        Assert.Equal("Compact patch note.", Assert.IsType<Run>(Assert.Single(control.Inlines!)).Text);
+        Assert.Equal("Compact patch note.", control.Text);
 
         block.Dispose();
     }
@@ -2414,8 +2412,11 @@ public sealed class MainWindowRenderTests
         var center = viewer.TranslatePoint(new Point(160, 110), window);
         Assert.NotNull(center);
 
+        double? offsetDuringInput = null;
+        window.AddHandler(InputElement.PointerWheelChangedEvent, (_, _) => offsetDuringInput = viewer.Offset.Y,
+            RoutingStrategies.Bubble, handledEventsToo: true);
         window.MouseWheel(center!.Value, new Vector(0, -1), RawInputModifiers.None);
-        Assert.Equal(0, viewer.Offset.Y);
+        Assert.Equal(0, offsetDuringInput);
         await WaitForConditionAsync(
             () => viewer.Offset.Y > 0,
             "smooth scrolling after a wheel event");
@@ -2429,6 +2430,16 @@ public sealed class MainWindowRenderTests
             "smooth scrolling after a precision touchpad delta");
         Dispatcher.UIThread.RunJobs();
         Assert.True(viewer.Offset.Y > afterMouseWheel);
+
+        window.MouseWheel(center.Value, new Vector(0, -1), RawInputModifiers.None);
+        window.MouseWheel(center.Value, new Vector(0, -1), RawInputModifiers.None);
+        await WaitForConditionAsync(() => viewer.Offset.Y == 3.25 * 92, "all wheel steps to finish");
+
+        window.MouseWheel(center.Value, new Vector(0, -1), RawInputModifiers.None);
+        viewer.Offset = new Vector(0, 40);
+        window.CaptureRenderedFrame()?.Dispose();
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(40, viewer.Offset.Y);
 
         window.MouseDown(center.Value, MouseButton.Middle);
         Dispatcher.UIThread.RunJobs();
@@ -2773,6 +2784,7 @@ public sealed class MainWindowRenderTests
                 ]
             });
 
+        using var httpClient = new HttpClient(new TinyPngHandler());
         using var viewModel = new MainWindowViewModel(
             instances.Object,
             profile.Object,
@@ -2784,7 +2796,7 @@ public sealed class MainWindowRenderTests
             settings.Object,
             news.Object,
             uriLauncher.Object,
-            new HttpClient(),
+            httpClient,
             new StringLocalizer("en-US"),
             null,
             github.Object);
@@ -3749,7 +3761,7 @@ public sealed class MainWindowRenderTests
         Assert.Equal("PRE-RELEASE PATCH NOTES (UPDATE 7)", viewModel.SelectedNewsArticle?.Title);
         var selectedArticle = viewModel.SelectedNewsArticle!;
         Assert.False(viewModel.IsNewsArticleSkeletonVisible);
-        Assert.Equal(7, viewModel.SelectedNewsArticle?.Blocks.Count);
+        Assert.Equal(9, selectedArticle.Blocks.Count);
         Assert.Equal(selectedArticle.Blocks.Count, selectedArticle.RenderedBlocks.Count);
         Assert.Equal(
             "Hytale Team  ·  Game Update  ·  World Design  ·  05 Aug 2026",
@@ -3790,13 +3802,13 @@ public sealed class MainWindowRenderTests
             () => articleBody.Opacity >= 0.99,
             "news article reveal animation");
         Assert.Contains("revealed", articleBody.Classes);
-        Assert.NotNull(articleBody.Transitions);
+        Assert.NotNull(PageFade.GetTransition(articleBody));
         Assert.InRange(articleBody.Opacity, 0.99, 1);
-        Assert.Single(articleBody.GetVisualDescendants().OfType<VirtualizingStackPanel>());
+        Assert.Single(articleBody.GetVisualDescendants().OfType<NewsArticlePanel>());
         Assert.InRange(
             articleBody.GetVisualDescendants().OfType<NewsRichTextBlock>().Count(),
-            6,
-            10);
+            1,
+            selectedArticle.Blocks.Count);
         var articleScrollViewer = activeArticleHost.GetVisualDescendants()
             .OfType<ScrollViewer>()
             .Single(scrollViewer => scrollViewer.Classes.Contains("newsArticleScroll"));
@@ -3918,12 +3930,21 @@ public sealed class MainWindowRenderTests
             0,
             Assert.IsAssignableFrom<ISolidColorBrush>(originalButton.Background).Color.A);
         Assert.NotNull(originalButton.Transitions);
+        var articleItems = articleBody.GetVisualDescendants().OfType<NewsArticleItemsControl>().First();
+        void ShowBlock(string kind, int occurrence = 0)
+        {
+            var block = selectedArticle.Blocks.Where(b => b.Kind == kind).ElementAt(occurrence);
+            articleItems.ScrollIntoView(block);
+            window.UpdateLayout();
+        }
+        ShowBlock("heading");
         var contentHeading = activeArticleHost.GetVisualDescendants()
             .OfType<NewsRichTextBlock>()
             .Single(control => control.IsEffectivelyVisible &&
                                control.Classes.Contains("articleHeading"));
         Assert.True(double.IsNaN(contentHeading.LineHeight));
         Assert.Equal("Creative Gameplay Quality", contentHeading.Text ?? contentHeading.Inlines?.Text);
+        ShowBlock("paragraph", 1);
         var inlineCode = activeArticleHost.GetVisualDescendants()
             .OfType<Border>()
             .First(border =>
@@ -3934,6 +3955,7 @@ public sealed class MainWindowRenderTests
         Assert.Contains("JetBrains Mono", inlineCodeText.FontFamily.Name);
         Assert.Equal(18, inlineCodeText.LineHeight);
         Assert.Equal(new CornerRadius(6), inlineCode.CornerRadius);
+        ShowBlock("code-block");
         var blockCode = activeArticleHost.GetVisualDescendants()
             .OfType<Border>()
             .First(border =>
@@ -3951,6 +3973,7 @@ public sealed class MainWindowRenderTests
             textBlock => textBlock.IsEffectivelyVisible &&
                          textBlock.Text == "A closer look at the world and its creatures.");
 
+        ShowBlock("details");
         var detailsButton = activeArticleHost.GetVisualDescendants()
             .OfType<Button>()
             .Single(button => button.IsEffectivelyVisible &&
@@ -4022,11 +4045,13 @@ public sealed class MainWindowRenderTests
             control => control.IsEffectivelyVisible &&
                        (control.Text ?? control.Inlines?.Text) == "Hidden implementation notes.");
 
+        ShowBlock("blockquote");
         var quote = activeArticleHost.GetVisualDescendants()
             .OfType<Border>()
             .Single(border => border.Classes.Contains("articleQuote") && border.IsVisible);
         var quoteText = quote.GetVisualDescendants().OfType<NewsRichTextBlock>().Single();
         Assert.Equal("Every world tells a story.", quoteText.Text ?? quoteText.Inlines?.Text);
+        ShowBlock("paragraph");
         var articleText = activeArticleHost.GetVisualDescendants()
             .OfType<NewsRichTextBlock>()
             .Single(control => control.IsEffectivelyVisible &&
@@ -4040,35 +4065,6 @@ public sealed class MainWindowRenderTests
             Assert.Single(articleLink.TextDecorations!).Stroke);
         Assert.Equal(Color.Parse("#8AB8EF"), articleLinkForeground.Color);
         Assert.Equal(0, articleLinkUnderline.Opacity);
-
-        var linkedListText = activeArticleHost.GetVisualDescendants()
-            .OfType<NewsRichTextBlock>()
-            .Single(control => control.IsEffectivelyVisible &&
-                control.Inlines?.OfType<Run>().Any(run =>
-                    run.Text == "https://hytalemodding.dev/") == true);
-        var linkedListRuns = linkedListText.Inlines!.OfType<Run>().ToArray();
-        var linkedListLinkIndex = Array.FindIndex(linkedListRuns, run =>
-            run.Text == "https://hytalemodding.dev/");
-        Assert.True(linkedListLinkIndex > 0);
-        Assert.EndsWith(" ", linkedListRuns[linkedListLinkIndex - 1].Text);
-        Assert.DoesNotContain(linkedListText.Inlines!, inline => inline is InlineUIContainer);
-        var parentListText = activeArticleHost.GetVisualDescendants()
-            .OfType<NewsRichTextBlock>()
-            .Single(control => control.IsEffectivelyVisible &&
-                (control.Text ?? control.Inlines?.Text) == "Customize items further");
-        var parentListPoint = parentListText.TranslatePoint(default, activeArticleHost);
-        var nestedListPoint = linkedListText.TranslatePoint(default, activeArticleHost);
-        Assert.NotNull(parentListPoint);
-        Assert.NotNull(nestedListPoint);
-        Assert.True(nestedListPoint!.Value.X >= parentListPoint!.Value.X + 28);
-
-        var nestedListRow = Assert.IsType<Grid>(linkedListText.Parent);
-        var nestedMarker = nestedListRow.Children
-            .OfType<Avalonia.Controls.Shapes.Ellipse>()
-            .Single(ellipse => ellipse.IsVisible);
-        Assert.Equal(5, nestedMarker.Width);
-        Assert.Equal(5, nestedMarker.Height);
-        Assert.Equal(new Thickness(1, 11.5, 0, 0), nestedMarker.Margin);
 
         var linkStart = 0;
         foreach (var inline in articleInlines)
@@ -4110,6 +4106,31 @@ public sealed class MainWindowRenderTests
                 It.IsAny<CancellationToken>()),
             Times.Once);
 
+        ShowBlock("list-item", 1);
+        var linkedListText = activeArticleHost.GetVisualDescendants()
+            .OfType<NewsRichTextBlock>()
+            .Single(control => control.IsEffectivelyVisible &&
+                control.Inlines?.OfType<Run>().Any(run =>
+                    run.Text == "https://hytalemodding.dev/") == true);
+        var linkedListRuns = linkedListText.Inlines!.OfType<Run>().ToArray();
+        var linkedListLinkIndex = Array.FindIndex(linkedListRuns, run =>
+            run.Text == "https://hytalemodding.dev/");
+        Assert.True(linkedListLinkIndex > 0);
+        Assert.EndsWith(" ", linkedListRuns[linkedListLinkIndex - 1].Text);
+        Assert.DoesNotContain(linkedListText.Inlines!, inline => inline is InlineUIContainer);
+        var parentListText = activeArticleHost.GetVisualDescendants()
+            .OfType<NewsRichTextBlock>()
+            .Single(control => control.IsEffectivelyVisible &&
+                (control.Text ?? control.Inlines?.Text) == "Customize items further");
+        var parentListPoint = parentListText.TranslatePoint(new Point(parentListText.Padding.Left, 0), activeArticleHost);
+        var nestedListPoint = linkedListText.TranslatePoint(new Point(linkedListText.Padding.Left, 0), activeArticleHost);
+        Assert.NotNull(parentListPoint);
+        Assert.NotNull(nestedListPoint);
+        Assert.True(nestedListPoint!.Value.X >= parentListPoint!.Value.X + 28);
+
+        Assert.NotNull(linkedListText.BulletBrush);
+        Assert.Equal(28, linkedListText.Padding.Left);
+
         var nestedLinkRun = linkedListRuns[linkedListLinkIndex];
         var nestedUnderline = Assert.IsType<SolidColorBrush>(
             Assert.Single(nestedLinkRun.TextDecorations!).Stroke);
@@ -4119,7 +4140,7 @@ public sealed class MainWindowRenderTests
         var nestedLinkBounds = linkedListText.TextLayout.HitTestTextPosition(nestedLinkStart);
         var nestedLinkPoint = linkedListText.TranslatePoint(
             new Point(
-                nestedLinkBounds.X + Math.Min(4, nestedLinkBounds.Width / 2),
+                linkedListText.Padding.Left + nestedLinkBounds.X + Math.Min(4, nestedLinkBounds.Width / 2),
                 nestedLinkBounds.Y + nestedLinkBounds.Height / 2),
             window);
         Assert.NotNull(nestedLinkPoint);
@@ -4151,7 +4172,7 @@ public sealed class MainWindowRenderTests
         var policyLinkBounds = linkedListText.TextLayout.HitTestTextPosition(policyLinkStart);
         var policyLinkPoint = linkedListText.TranslatePoint(
             new Point(
-                policyLinkBounds.X + Math.Min(4, policyLinkBounds.Width / 2),
+                linkedListText.Padding.Left + policyLinkBounds.X + Math.Min(4, policyLinkBounds.Width / 2),
                 policyLinkBounds.Y + policyLinkBounds.Height / 2),
             window);
         Assert.NotNull(policyLinkPoint);

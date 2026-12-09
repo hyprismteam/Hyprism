@@ -52,6 +52,8 @@ Autonomous launch starts Local Node before client preparation, obtains session t
 
 The launcher builds Java arguments, GPU overrides, DualAuth settings, and user environment assignments. Custom assignments are applied last. JVM sanitization excludes options that would replace the managed agent or executable setup
 
+When launching with DualAuth, Hyprism sets `DUALAUTH_LOGGING_ENABLED=false`. The client reads progress and readiness markers from the singleplayer server's standard output and expects Hytale's original formatting.
+
 ## Process ownership
 
 `GameProcessTracker` persists PID, process start time, instance, profile, and authentication owner. On restart, it restores a live process only when its start time matches within 100 milliseconds. This accounts for small differences in process start times reported by separate launcher processes while rejecting stale records from ordinary PID reuse.

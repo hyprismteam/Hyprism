@@ -6,6 +6,7 @@ SPDX-License-Identifier: GPL-3.0-only
 <Styles xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:easing="using:Avalonia.Animation.Easings"
+        xmlns:controls="using:Hyprism.Desktop.Controls"
         xmlns:news="using:Hyprism.Desktop.Screens.News">
   <!-- Selectors owned by the News screen -->
 
@@ -82,10 +83,8 @@ SPDX-License-Identifier: GPL-3.0-only
 
   <Style Selector="StackPanel.articleBody">
     <Setter Property="Opacity" Value="0" />
-    <Setter Property="Transitions">
-      <Transitions>
-        <DoubleTransition Property="Opacity" Duration="0:0:0.24" />
-      </Transitions>
+    <Setter Property="controls:PageFade.Transition">
+      <DoubleTransition Duration="0:0:0.24" />
     </Setter>
   </Style>
 
@@ -95,17 +94,13 @@ SPDX-License-Identifier: GPL-3.0-only
 
   <Style Selector="StackPanel.articleBody.preparing">
     <Setter Property="Opacity" Value="0" />
-    <Setter Property="Transitions">
-      <Transitions />
-    </Setter>
+    <Setter Property="controls:PageFade.Transition" Value="{x:Null}" />
   </Style>
 
   <Style Selector="StackPanel.articleBodySkeleton">
     <Setter Property="Opacity" Value="1" />
-    <Setter Property="Transitions">
-      <Transitions>
-        <DoubleTransition Property="Opacity" Duration="0:0:0.18" />
-      </Transitions>
+    <Setter Property="controls:PageFade.Transition">
+      <DoubleTransition Duration="0:0:0.18" />
     </Setter>
   </Style>
 

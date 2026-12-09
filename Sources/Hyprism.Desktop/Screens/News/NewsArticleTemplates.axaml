@@ -9,361 +9,279 @@ SPDX-License-Identifier: GPL-3.0-only
                     xmlns:controls="using:Hyprism.Desktop.Controls"
                     xmlns:easing="using:Avalonia.Animation.Easings"
                     xmlns:lottie="clr-namespace:Avalonia.Labs.Lottie;assembly=Avalonia.Labs.Lottie">
-    <DataTemplate x:Key="NewsArticleListItemTemplate"
-                  x:DataType="news:NewsArticleListItemViewModel">
-      <StackPanel Spacing="6">
-        <Grid ColumnDefinitions="28,*">
-          <Ellipse IsVisible="{Binding IsBullet}"
-                   Width="5"
-                   Height="5"
-                   Margin="1,11.5,0,0"
-                   HorizontalAlignment="Left"
-                   VerticalAlignment="Top"
-                   Fill="{DynamicResource TextSecondaryBrush}" />
-          <TextBlock IsVisible="{Binding IsOrdered}"
-                     Text="{Binding Marker}"
-                     Foreground="{DynamicResource TextSecondaryBrush}"
-                     FontSize="15"
-                     FontWeight="SemiBold"
-                     LineHeight="28"
-                     VerticalAlignment="Top" />
-          <news:NewsRichTextBlock Grid.Column="1"
-                                      Nodes="{Binding Nodes}"
-                                      LinkCommand="{Binding LinkCommand}"
-                                      Classes="articleParagraph"
-                                      TextWrapping="Wrap" />
-        </Grid>
+  <ResourceDictionary x:Key="ArticleTemplates">
+    <DataTemplate x:Key="Article.paragraph" x:DataType="news:NewsArticleBlockViewModel">
+      <news:NewsRichTextBlock Nodes="{Binding Nodes}"
+                              InlineImages="{Binding InlineImages}"
+                              LinkCommand="{Binding LinkCommand}"
+                              Classes="articleParagraph"
+                              TextWrapping="Wrap" />
+    </DataTemplate>
 
-        <ItemsControl ItemsSource="{Binding Children}"
-                      ItemTemplate="{StaticResource NewsArticleListItemTemplate}"
-                      Margin="28,0,0,0">
-          <ItemsControl.ItemsPanel>
-            <ItemsPanelTemplate>
-              <StackPanel Spacing="6" />
-            </ItemsPanelTemplate>
-          </ItemsControl.ItemsPanel>
-        </ItemsControl>
+    <DataTemplate x:Key="Article.sticker" x:DataType="news:NewsArticleBlockViewModel">
+      <StackPanel Spacing="8">
+        <Grid ColumnDefinitions="Auto,Auto"
+              ColumnSpacing="10"
+              HorizontalAlignment="Left">
+          <news:NewsRichTextBlock Nodes="{Binding StickerLeadNodes}"
+                                  InlineImages="{Binding InlineImages}"
+                                  LinkCommand="{Binding LinkCommand}"
+                                  Classes="articleParagraph"
+                                  VerticalAlignment="Center"
+                                  TextWrapping="Wrap" />
+          <Image Grid.Column="1"
+                 Width="64"
+                 Height="64"
+                 Source="{Binding StickerImage.Image}"
+                 VerticalAlignment="Center"
+                 Stretch="Uniform" />
+        </Grid>
+        <news:NewsRichTextBlock Nodes="{Binding StickerBodyNodes}"
+                                InlineImages="{Binding InlineImages}"
+                                LinkCommand="{Binding LinkCommand}"
+                                Classes="articleParagraph"
+                                TextWrapping="Wrap" />
       </StackPanel>
     </DataTemplate>
 
-    <DataTemplate x:Key="NewsArticleBlockTemplate" x:DataType="news:NewsArticleBlockViewModel">
-      <ContentControl Content="{Binding}"
-                      Margin="0,0,0,22"
-                      Classes.paragraph="{Binding IsParagraph}"
-                      Classes.sticker="{Binding IsStickerParagraph}"
-                      Classes.heading="{Binding IsHeading}"
-                      Classes.quote="{Binding IsQuote}"
-                      Classes.details="{Binding IsDetails}"
-                      Classes.list="{Binding IsList}"
-                      Classes.image="{Binding IsImage}"
-                      Classes.youtube="{Binding IsYouTube}"
-                      Classes.code="{Binding IsCode}"
-                      Classes.divider="{Binding IsDivider}"
-                      Classes.caption="{Binding IsCaption}">
-        <ContentControl.Styles>
-          <Style Selector="ContentControl.paragraph">
-            <Setter Property="ContentTemplate">
-              <DataTemplate x:DataType="news:NewsArticleBlockViewModel">
-                <news:NewsRichTextBlock Nodes="{Binding Nodes}"
-                                        InlineImages="{Binding InlineImages}"
+    <DataTemplate x:Key="Article.heading" x:DataType="news:NewsArticleBlockViewModel">
+      <news:NewsRichTextBlock Nodes="{Binding Nodes}"
+                              InlineImages="{Binding InlineImages}"
+                              LinkCommand="{Binding LinkCommand}"
+                              Classes="articleHeading"
+                              FontSize="{Binding HeadingSize}"
+                              TextWrapping="Wrap" />
+    </DataTemplate>
+
+    <DataTemplate x:Key="Article.blockquote" x:DataType="news:NewsArticleBlockViewModel">
+      <Border Classes="articleQuote">
+        <news:NewsRichTextBlock Nodes="{Binding Nodes}"
+                                InlineImages="{Binding InlineImages}"
+                                LinkCommand="{Binding LinkCommand}"
+                                Classes="articleParagraph"
+                                FontStyle="Italic"
+                                TextWrapping="Wrap" />
+      </Border>
+    </DataTemplate>
+
+    <DataTemplate x:Key="Article.details" x:DataType="news:NewsArticleBlockViewModel">
+      <Border Classes="articleDetails">
+        <StackPanel>
+          <Button Classes="articleDetailsHeader"
+                  HorizontalAlignment="Stretch"
+                  Cursor="Hand"
+                  Command="{Binding ToggleDetailsCommand}">
+            <Grid ColumnDefinitions="18,*" ColumnSpacing="8">
+              <Path IsVisible="{Binding IsDetailsCollapsed}"
+                    Width="7"
+                    Height="11"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    Fill="{DynamicResource WarningBrush}"
+                    Stretch="Uniform"
+                    Data="M 2,1 L 8,6 L 2,11 Z" />
+              <Path IsVisible="{Binding IsDetailsExpanded}"
+                    Width="11"
+                    Height="7"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    Fill="{DynamicResource WarningBrush}"
+                    Stretch="Uniform"
+                    Data="M 1,2 L 6,8 L 11,2 Z" />
+              <StackPanel Grid.Column="1"
+                          Orientation="Horizontal"
+                          Spacing="7"
+                          VerticalAlignment="Center">
+                <news:NewsRichTextBlock Nodes="{Binding DetailsSummaryTextNodes}"
                                         LinkCommand="{Binding LinkCommand}"
-                                        Classes="articleParagraph"
+                                        Classes="articleDetailsSummary"
+                                        MaxWidth="560"
+                                        VerticalAlignment="Center"
                                         TextWrapping="Wrap" />
-              </DataTemplate>
-            </Setter>
-          </Style>
-
-          <Style Selector="ContentControl.sticker">
-            <Setter Property="ContentTemplate">
-              <DataTemplate x:DataType="news:NewsArticleBlockViewModel">
-                <StackPanel Spacing="8">
-                  <Grid ColumnDefinitions="Auto,Auto"
-                        ColumnSpacing="10"
-                        HorizontalAlignment="Left">
-                    <news:NewsRichTextBlock Nodes="{Binding StickerLeadNodes}"
-                                            InlineImages="{Binding InlineImages}"
-                                            LinkCommand="{Binding LinkCommand}"
-                                            Classes="articleParagraph"
-                                            VerticalAlignment="Center"
-                                            TextWrapping="Wrap" />
-                    <Image Grid.Column="1"
-                           Width="64"
-                           Height="64"
-                           Source="{Binding StickerImage.Image}"
-                           VerticalAlignment="Center"
-                           Stretch="Uniform" />
-                  </Grid>
-                  <news:NewsRichTextBlock Nodes="{Binding StickerBodyNodes}"
-                                          InlineImages="{Binding InlineImages}"
-                                          LinkCommand="{Binding LinkCommand}"
-                                          Classes="articleParagraph"
-                                          TextWrapping="Wrap" />
-                </StackPanel>
-              </DataTemplate>
-            </Setter>
-          </Style>
-
-          <Style Selector="ContentControl.heading">
-            <Setter Property="ContentTemplate">
-              <DataTemplate x:DataType="news:NewsArticleBlockViewModel">
-                <news:NewsRichTextBlock Nodes="{Binding Nodes}"
-                                        InlineImages="{Binding InlineImages}"
-                                        LinkCommand="{Binding LinkCommand}"
-                                        Classes="articleHeading"
-                                        FontSize="{Binding HeadingSize}"
-                                        TextWrapping="Wrap" />
-              </DataTemplate>
-            </Setter>
-          </Style>
-
-          <Style Selector="ContentControl.quote">
-            <Setter Property="ContentTemplate">
-              <DataTemplate x:DataType="news:NewsArticleBlockViewModel">
-                <Border Classes="articleQuote">
-                  <news:NewsRichTextBlock Nodes="{Binding Nodes}"
-                                          InlineImages="{Binding InlineImages}"
-                                          LinkCommand="{Binding LinkCommand}"
-                                          Classes="articleParagraph"
-                                          FontStyle="Italic"
-                                          TextWrapping="Wrap" />
-                </Border>
-              </DataTemplate>
-            </Setter>
-          </Style>
-
-          <Style Selector="ContentControl.details">
-            <Setter Property="ContentTemplate">
-              <DataTemplate x:DataType="news:NewsArticleBlockViewModel">
-                <Border Classes="articleDetails">
-                  <StackPanel>
-                    <Button Classes="articleDetailsHeader"
-                            HorizontalAlignment="Stretch"
-                            Cursor="Hand"
-                            Command="{Binding ToggleDetailsCommand}">
-                      <Grid ColumnDefinitions="18,*" ColumnSpacing="8">
-                        <Path IsVisible="{Binding IsDetailsCollapsed}"
-                              Width="7"
-                              Height="11"
-                              HorizontalAlignment="Center"
-                              VerticalAlignment="Center"
-                              Fill="{DynamicResource WarningBrush}"
-                              Stretch="Uniform"
-                              Data="M 2,1 L 8,6 L 2,11 Z" />
-                        <Path IsVisible="{Binding IsDetailsExpanded}"
-                              Width="11"
-                              Height="7"
-                              HorizontalAlignment="Center"
-                              VerticalAlignment="Center"
-                              Fill="{DynamicResource WarningBrush}"
-                              Stretch="Uniform"
-                              Data="M 1,2 L 6,8 L 11,2 Z" />
-                        <StackPanel Grid.Column="1"
-                                    Orientation="Horizontal"
-                                    Spacing="7"
-                                    VerticalAlignment="Center">
-                          <news:NewsRichTextBlock Nodes="{Binding DetailsSummaryTextNodes}"
-                                                  LinkCommand="{Binding LinkCommand}"
-                                                  Classes="articleDetailsSummary"
-                                                  MaxWidth="560"
-                                                  VerticalAlignment="Center"
-                                                  TextWrapping="Wrap" />
-                          <ItemsControl ItemsSource="{Binding DetailsSummaryImages}"
-                                        VerticalAlignment="Center">
-                            <ItemsControl.ItemsPanel>
-                              <ItemsPanelTemplate>
-                                <StackPanel Orientation="Horizontal" Spacing="4" />
-                              </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
-                              <DataTemplate x:DataType="news:NewsInlineImageViewModel">
-                                <Image Width="{Binding DisplaySize}"
-                                       Height="{Binding DisplaySize}"
-                                       Source="{Binding Image}"
-                                       VerticalAlignment="Center"
-                                       Stretch="Uniform" />
-                              </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                          </ItemsControl>
-                        </StackPanel>
-                      </Grid>
-                    </Button>
-
-                    <Border IsVisible="{Binding IsDetailsExpanded}"
-                            Classes="articleDetailsBody">
-                      <ItemsControl ItemsSource="{Binding VisibleDetailsBlocks}"
-                                    ItemTemplate="{StaticResource NewsArticleBlockTemplate}" />
-                    </Border>
-                  </StackPanel>
-                </Border>
-              </DataTemplate>
-            </Setter>
-          </Style>
-
-          <Style Selector="ContentControl.list">
-            <Setter Property="ContentTemplate">
-              <DataTemplate x:DataType="news:NewsArticleBlockViewModel">
-                <ItemsControl ItemsSource="{Binding ListItems}"
-                              ItemTemplate="{StaticResource NewsArticleListItemTemplate}">
+                <ItemsControl ItemsSource="{Binding DetailsSummaryImages}"
+                              VerticalAlignment="Center">
                   <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
-                      <StackPanel Spacing="10" />
+                      <StackPanel Orientation="Horizontal" Spacing="4" />
                     </ItemsPanelTemplate>
                   </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="news:NewsInlineImageViewModel">
+                      <Image Width="{Binding DisplaySize}"
+                             Height="{Binding DisplaySize}"
+                             Source="{Binding Image}"
+                             VerticalAlignment="Center"
+                             Stretch="Uniform" />
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
                 </ItemsControl>
-              </DataTemplate>
-            </Setter>
-          </Style>
+              </StackPanel>
+            </Grid>
+          </Button>
 
-          <Style Selector="ContentControl.image">
-            <Setter Property="ContentTemplate">
-              <DataTemplate x:DataType="news:NewsArticleBlockViewModel">
-                <Border Classes="articleImage" MaxHeight="520">
-                  <Grid>
-                    <Image IsVisible="{Binding HasImage}"
-                           Source="{Binding Image}"
-                           Stretch="Uniform" />
-                    <TextBlock IsVisible="{Binding HasNoImage}"
-                               Text="{Binding AltText}"
-                               Classes="muted"
-                               Margin="24"
-                               HorizontalAlignment="Center"
-                               VerticalAlignment="Center"
-                               TextAlignment="Center"
-                               TextWrapping="Wrap" />
-                  </Grid>
-                </Border>
-              </DataTemplate>
-            </Setter>
-          </Style>
+          <Border IsVisible="{Binding IsDetailsExpanded}"
+                  Classes="articleDetailsBody">
+            <news:NewsArticleItemsControl BlockTemplates="{StaticResource ArticleTemplates}"
+                                         ItemsSource="{Binding VisibleDetailsBlocks}" />
+          </Border>
+        </StackPanel>
+      </Border>
+    </DataTemplate>
 
-          <Style Selector="ContentControl.youtube">
-            <Setter Property="ContentTemplate">
-              <DataTemplate x:DataType="news:NewsArticleBlockViewModel">
-                <Border Classes="articleVideo">
-                  <Border Classes="articleVideoLink">
-                    <controls:AspectRatioPanel Ratio="1.7777778">
-                      <Grid>
-                        <Image IsVisible="{Binding HasImage}"
-                               Source="{Binding Image}"
-                               Stretch="UniformToFill"
-                               Opacity="0.68">
-                          <Image.Effect>
-                            <BlurEffect Radius="5" />
-                          </Image.Effect>
-                        </Image>
-                        <Border Background="#8C080A10" />
-                        <StackPanel HorizontalAlignment="Center"
-                                    VerticalAlignment="Center"
-                                    MaxWidth="760"
-                                    Spacing="14">
-                          <TextBlock Text="{Binding VideoTitle}"
+    <DataTemplate x:Key="Article.bullet" x:DataType="news:NewsArticleBlockViewModel">
+      <news:NewsRichTextBlock Nodes="{Binding Nodes}"
+                              InlineImages="{Binding InlineImages}"
+                              LinkCommand="{Binding LinkCommand}"
+                              BulletBrush="{DynamicResource TextSecondaryBrush}"
+                              Padding="28,0,0,0"
+                              Classes="articleParagraph"
+                              TextWrapping="Wrap" />
+    </DataTemplate>
 
-                                     Foreground="White"
-                                     FontSize="26"
-                                     FontWeight="Bold"
-                                     TextAlignment="Center"
-                                     HorizontalAlignment="Center"
-                                     TextWrapping="Wrap" />
-                          <Button Classes="articleVideoWatchButton"
-                                  Command="{Binding LinkCommand}"
-                                  CommandParameter="{Binding Url}"
-                                  HorizontalAlignment="Center"
-                                  Padding="0"
-                                  Background="Transparent"
-                                  BorderThickness="0">
-                            <Border Classes="articleVideoWatch"
-                                    Background="#99080A10"
-                                    CornerRadius="12"
-                                    Padding="16,10">
-                              <Grid
-                                    ColumnDefinitions="Auto,Auto">
-                                <Path Classes="articleVideoYoutubeIcon"
-                                      Grid.Column="0"
-                                      Width="25"
-                                      Height="18"
-                                      Margin="0,0,7,0"
-                                      Stretch="Uniform"
-                                      Data="{StaticResource YouTubeBrandIcon}"
-                                      VerticalAlignment="Center" />
-                                <Grid Grid.Column="1">
-                                  <StackPanel Classes="articleVideoActionIdle"
-                                              Orientation="Horizontal"
-                                              Spacing="7"
-                                              HorizontalAlignment="Center">
-                                    <TextBlock Classes="articleVideoWatchText"
-                                               Text="{Binding WatchOnYouTubeLabel}"
-                                               FontSize="16"
-                                               FontWeight="SemiBold"
-                                               VerticalAlignment="Center" />
-                                  </StackPanel>
-                                  <StackPanel Classes="articleVideoActionHover"
-                                              Orientation="Horizontal"
-                                              Spacing="7"
-                                              HorizontalAlignment="Center">
-                                    <TextBlock Classes="articleVideoWatchText"
-                                               Text="{Binding OpenInBrowserLabel}"
-                                               FontSize="16"
-                                               FontWeight="SemiBold"
-                                               VerticalAlignment="Center" />
-                                    <Path Classes="articleVideoExternalIcon"
-                                          Width="16"
-                                          Height="16"
-                                          Stretch="Uniform"
-                                          Data="{StaticResource OpenIcon}"
-                                          VerticalAlignment="Center" />
-                                  </StackPanel>
-                                </Grid>
-                              </Grid>
-                            </Border>
-                          </Button>
+    <DataTemplate x:Key="Article.numbered" x:DataType="news:NewsArticleBlockViewModel">
+      <Grid ColumnDefinitions="28,*">
+        <TextBlock Text="{Binding ListMarker}"
+                   Foreground="{DynamicResource TextSecondaryBrush}"
+                   FontSize="15"
+                   FontWeight="SemiBold"
+                   LineHeight="28"
+                   VerticalAlignment="Top" />
+        <news:NewsRichTextBlock Grid.Column="1"
+                                Nodes="{Binding Nodes}"
+                                InlineImages="{Binding InlineImages}"
+                                LinkCommand="{Binding LinkCommand}"
+                                Classes="articleParagraph"
+                                TextWrapping="Wrap" />
+      </Grid>
+    </DataTemplate>
+
+    <DataTemplate x:Key="Article.image" x:DataType="news:NewsArticleBlockViewModel">
+      <Border Classes="articleImage" MaxHeight="520">
+        <controls:AspectRatioPanel Ratio="{Binding ImageAspectRatio}">
+          <Image IsVisible="{Binding HasImage}"
+                 Source="{Binding Image}"
+                 Stretch="Uniform" />
+          <TextBlock IsVisible="{Binding HasNoImage}"
+                     Text="{Binding AltText}"
+                     Classes="muted"
+                     Margin="24"
+                     HorizontalAlignment="Center"
+                     VerticalAlignment="Center"
+                     TextAlignment="Center"
+                     TextWrapping="Wrap" />
+        </controls:AspectRatioPanel>
+      </Border>
+    </DataTemplate>
+
+    <DataTemplate x:Key="Article.youtube" x:DataType="news:NewsArticleBlockViewModel">
+      <Border Classes="articleVideo">
+        <Border Classes="articleVideoLink">
+          <controls:AspectRatioPanel>
+            <Grid>
+              <Image IsVisible="{Binding HasImage}"
+                     Source="{Binding Image}"
+                     Stretch="UniformToFill"
+                     Opacity="0.68">
+                <Image.Effect>
+                  <BlurEffect Radius="5" />
+                </Image.Effect>
+              </Image>
+              <Border Background="#8C080A10" />
+              <StackPanel HorizontalAlignment="Center"
+                          VerticalAlignment="Center"
+                          MaxWidth="760"
+                          Spacing="14">
+                <TextBlock Text="{Binding VideoTitle}"
+
+                           Foreground="White"
+                           FontSize="26"
+                           FontWeight="Bold"
+                           TextAlignment="Center"
+                           HorizontalAlignment="Center"
+                           TextWrapping="Wrap" />
+                <Button Classes="articleVideoWatchButton"
+                        Command="{Binding LinkCommand}"
+                        CommandParameter="{Binding Url}"
+                        HorizontalAlignment="Center"
+                        Padding="0"
+                        Background="Transparent"
+                        BorderThickness="0">
+                  <Border Classes="articleVideoWatch"
+                          Background="#99080A10"
+                          CornerRadius="12"
+                          Padding="16,10">
+                    <Grid
+                          ColumnDefinitions="Auto,Auto">
+                      <Path Classes="articleVideoYoutubeIcon"
+                            Grid.Column="0"
+                            Width="25"
+                            Height="18"
+                            Margin="0,0,7,0"
+                            Stretch="Uniform"
+                            Data="{StaticResource YouTubeBrandIcon}"
+                            VerticalAlignment="Center" />
+                      <Grid Grid.Column="1">
+                        <StackPanel Classes="articleVideoActionIdle"
+                                    Orientation="Horizontal"
+                                    Spacing="7"
+                                    HorizontalAlignment="Center">
+                          <TextBlock Classes="articleVideoWatchText"
+                                     Text="{Binding WatchOnYouTubeLabel}"
+                                     FontSize="16"
+                                     FontWeight="SemiBold"
+                                     VerticalAlignment="Center" />
+                        </StackPanel>
+                        <StackPanel Classes="articleVideoActionHover"
+                                    Orientation="Horizontal"
+                                    Spacing="7"
+                                    HorizontalAlignment="Center">
+                          <TextBlock Classes="articleVideoWatchText"
+                                     Text="{Binding OpenInBrowserLabel}"
+                                     FontSize="16"
+                                     FontWeight="SemiBold"
+                                     VerticalAlignment="Center" />
+                          <Path Classes="articleVideoExternalIcon"
+                                Width="16"
+                                Height="16"
+                                Stretch="Uniform"
+                                Data="{StaticResource OpenIcon}"
+                                VerticalAlignment="Center" />
                         </StackPanel>
                       </Grid>
-                    </controls:AspectRatioPanel>
+                    </Grid>
                   </Border>
-                </Border>
-              </DataTemplate>
-            </Setter>
-          </Style>
-
-          <Style Selector="ContentControl.code">
-            <Setter Property="ContentTemplate">
-              <DataTemplate x:DataType="news:NewsArticleBlockViewModel">
-                <Border Classes="articleCode">
-                  <TextBlock Text="{Binding PlainText}"
-                             FontFamily="{DynamicResource JetBrainsMonoFont}"
-                             FontSize="13"
-                             LineHeight="21"
-                             Foreground="{DynamicResource ArticleCodeForegroundBrush}"
-                             TextWrapping="Wrap" />
-                </Border>
-              </DataTemplate>
-            </Setter>
-          </Style>
-
-          <Style Selector="ContentControl.divider">
-            <Setter Property="ContentTemplate">
-              <DataTemplate x:DataType="news:NewsArticleBlockViewModel">
-                <Border Height="1"
-                        Background="{DynamicResource StrokeStrongBrush}"
-                        Margin="0,8" />
-              </DataTemplate>
-            </Setter>
-          </Style>
-
-          <Style Selector="ContentControl.caption">
-            <Setter Property="ContentTemplate">
-              <DataTemplate x:DataType="news:NewsArticleBlockViewModel">
-                <news:NewsRichTextBlock Nodes="{Binding Nodes}"
-                                        InlineImages="{Binding InlineImages}"
-                                        LinkCommand="{Binding LinkCommand}"
-                                        Classes="articleCaption"
-                                        TextWrapping="Wrap" />
-              </DataTemplate>
-            </Setter>
-          </Style>
-        </ContentControl.Styles>
-      </ContentControl>
+                </Button>
+              </StackPanel>
+            </Grid>
+          </controls:AspectRatioPanel>
+        </Border>
+      </Border>
     </DataTemplate>
+
+    <DataTemplate x:Key="Article.code-block" x:DataType="news:NewsArticleBlockViewModel">
+      <Border Classes="articleCode">
+        <TextBlock Text="{Binding PlainText}"
+                   FontFamily="{DynamicResource JetBrainsMonoFont}"
+                   FontSize="13"
+                   LineHeight="21"
+                   Foreground="{DynamicResource ArticleCodeForegroundBrush}"
+                   TextWrapping="Wrap" />
+      </Border>
+    </DataTemplate>
+
+    <DataTemplate x:Key="Article.divider" x:DataType="news:NewsArticleBlockViewModel">
+      <Border Height="1"
+              Background="{DynamicResource StrokeStrongBrush}" />
+    </DataTemplate>
+
+    <DataTemplate x:Key="Article.caption" x:DataType="news:NewsArticleBlockViewModel">
+      <news:NewsRichTextBlock Nodes="{Binding Nodes}"
+                              InlineImages="{Binding InlineImages}"
+                              LinkCommand="{Binding LinkCommand}"
+                              Classes="articleCaption"
+                              TextWrapping="Wrap" />
+    </DataTemplate>
+  </ResourceDictionary>
 
     <DataTemplate x:Key="NewsListItemTemplate" x:DataType="news:NewsItemViewModel">
       <Button Classes="newsListItem"

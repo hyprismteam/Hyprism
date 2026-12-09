@@ -287,85 +287,85 @@ SPDX-License-Identifier: GPL-3.0-only
                              Margin="10,10,10,0"
                              ContainerPrepared="OnModCatalogContainerPrepared"
                              ScrollViewer.ScrollChanged="OnModCatalogScrollChanged">
-                      <ListBox.Transitions>
-                        <Transitions>
-                          <DoubleTransition Property="Opacity" Duration="0:0:0.18">
-                            <DoubleTransition.Easing><easing:CubicEaseInOut /></DoubleTransition.Easing>
-                          </DoubleTransition>
-                        </Transitions>
-                      </ListBox.Transitions>
-                      <ListBox.ItemTemplate>
-                        <DataTemplate x:DataType="instances:ModCatalogItemViewModel">
-                          <Border Classes="instanceModRow catalog"
-                                  Classes.selected="{Binding IsSelected}"
-                                  Classes.incompatible="{Binding IsIncompatible}"
-                                  Cursor="Hand"
-                                  Tapped="OnCatalogModPreviewRequested">
-                            <Grid ColumnDefinitions="Auto,56,*,Auto" ColumnSpacing="12">
-                              <CheckBox Classes="instanceSelectCheck uiSelectionCheck"
-                                        AutomationProperties.Name="{Binding Name}"
-                                        IsChecked="{Binding IsSelected, Mode=OneWay}"
-                                        IsEnabled="{Binding CanSelect}"
-                                        Command="{Binding DataContext.ToggleModCatalogSelectionCommand, ElementName=InstanceModsRoot}"
-                                        CommandParameter="{Binding}"
-                                        VerticalAlignment="Center" />
-                              <Border Grid.Column="1" Classes="instanceModIcon">
-                                <Panel>
-                                  <TextBlock Text="{Binding Initial}"
-                                             HorizontalAlignment="Center"
-                                             VerticalAlignment="Center"
-                                             FontWeight="Bold"
-                                             IsVisible="{Binding !ShowsIcon}" />
-                                  <Image Source="{Binding Icon}"
-                                         IsVisible="{Binding ShowsIcon}"
-                                         Stretch="UniformToFill"
-                                         ClipToBounds="True" />
-                                </Panel>
-                              </Border>
-                              <StackPanel Grid.Column="2" Spacing="3" VerticalAlignment="Center">
-                                <TextBlock Text="{Binding Name}"
-                                           FontWeight="SemiBold"
-                                           HorizontalAlignment="Left"
-                                           MaxWidth="360"
-                                           TextTrimming="CharacterEllipsis"
-                                           TextWrapping="NoWrap" />
-                                <TextBlock Text="{Binding Summary}" Classes="muted" FontSize="12" MaxLines="1" TextTrimming="CharacterEllipsis" />
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                  <Border Classes="instanceCatalogAuthorBadge">
-                                    <StackPanel Orientation="Horizontal" Spacing="6">
-                                      <Border Classes="instanceCatalogAuthorAvatar">
-                                        <Grid>
-                                          <TextBlock Text="{Binding AuthorInitial}"
-                                                     IsVisible="{Binding !ShowsAuthorAvatar}" />
-                                          <Image Source="{Binding AuthorAvatar}"
-                                                 IsVisible="{Binding ShowsAuthorAvatar}"
-                                                 Stretch="UniformToFill" />
-                                        </Grid>
-                                      </Border>
-                                      <TextBlock Text="{Binding Author}"
-                                                 Classes="instanceCatalogAuthorName" />
-                                    </StackPanel>
+                      <ListBox.ItemsPanel>
+                        <ItemsPanelTemplate><instances:ModCatalogPanel /></ItemsPanelTemplate>
+                      </ListBox.ItemsPanel>
+                      <controls:PageFade.Transition>
+                        <DoubleTransition Duration="0:0:0.18" Easing="CubicEaseInOut" />
+                      </controls:PageFade.Transition>
+                      <ListBox.Styles>
+                        <Style Selector="ListBox.instanceVirtualizedList > ListBoxItem">
+                          <Setter Property="Template">
+                            <ControlTemplate x:DataType="instances:ModCatalogItemViewModel">
+                              <Border Classes="instanceModRow catalog"
+                                      Classes.selected="{Binding IsSelected}"
+                                      Classes.incompatible="{Binding IsIncompatible}"
+                                      Cursor="Hand"
+                                      Tapped="OnCatalogModPreviewRequested">
+                                <Grid ColumnDefinitions="Auto,56,*,Auto" ColumnSpacing="12">
+                                  <CheckBox Classes="instanceSelectCheck uiSelectionCheck"
+                                            AutomationProperties.Name="{Binding Name}"
+                                            IsChecked="{Binding IsSelected, Mode=OneWay}"
+                                            IsEnabled="{Binding CanSelect}"
+                                            Command="{Binding DataContext.ToggleModCatalogSelectionCommand, ElementName=InstanceModsRoot}"
+                                            CommandParameter="{Binding}"
+                                            VerticalAlignment="Center" />
+                                  <Border Grid.Column="1" Classes="instanceModIcon">
+                                    <Panel>
+                                      <TextBlock Text="{Binding Initial}"
+                                                 HorizontalAlignment="Center"
+                                                 VerticalAlignment="Center"
+                                                 FontWeight="Bold"
+                                                 IsVisible="{Binding !ShowsIcon}" />
+                                      <Image Source="{Binding Icon}"
+                                             IsVisible="{Binding ShowsIcon}"
+                                             Stretch="UniformToFill"
+                                             ClipToBounds="True" />
+                                    </Panel>
                                   </Border>
-                                  <TextBlock Text="{Binding DownloadCountLabel}"
-                                             Classes="muted"
-                                             FontSize="11"
-                                             VerticalAlignment="Center" />
-                                </StackPanel>
-                              </StackPanel>
-                              <StackPanel Grid.Column="3"
-                                          Spacing="5"
+                                  <StackPanel Grid.Column="2" Spacing="3" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding Name}"
+                                               FontWeight="SemiBold"
+                                               HorizontalAlignment="Left"
+                                               MaxWidth="360"
+                                               TextTrimming="CharacterEllipsis"
+                                               TextWrapping="NoWrap" />
+                                    <TextBlock Text="{Binding Summary}" Classes="muted" FontSize="12" MaxLines="1" TextTrimming="CharacterEllipsis" />
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                      <Border Classes="instanceCatalogAuthorBadge">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                          <Border Classes="instanceCatalogAuthorAvatar">
+                                            <Grid>
+                                              <TextBlock Text="{Binding AuthorInitial}"
+                                                         IsVisible="{Binding !ShowsAuthorAvatar}" />
+                                              <Image Source="{Binding AuthorAvatar}"
+                                                     IsVisible="{Binding ShowsAuthorAvatar}"
+                                                     Stretch="UniformToFill" />
+                                            </Grid>
+                                          </Border>
+                                          <TextBlock Text="{Binding Author}"
+                                                     Classes="instanceCatalogAuthorName" />
+                                        </StackPanel>
+                                      </Border>
+                                      <TextBlock Text="{Binding DownloadCountLabel}"
+                                                 Classes="muted"
+                                                 FontSize="11"
+                                                 VerticalAlignment="Center" />
+                                    </StackPanel>
+                                  </StackPanel>
+                                  <Border Grid.Column="3"
+                                          Classes="instanceBadge update"
                                           HorizontalAlignment="Right"
-                                          VerticalAlignment="Center">
-                                <Border Classes="instanceBadge update"
-                                        HorizontalAlignment="Right"
-                                        IsVisible="{Binding IsInstalled}">
-                                  <TextBlock Text="{Binding DataContext.InstalledLabel, ElementName=InstanceModsRoot}" />
-                                </Border>
-                              </StackPanel>
-                            </Grid>
-                          </Border>
-                        </DataTemplate>
-                      </ListBox.ItemTemplate>
+                                          VerticalAlignment="Center"
+                                          IsVisible="{Binding IsInstalled}">
+                                    <TextBlock Text="{Binding DataContext.InstalledLabel, ElementName=InstanceModsRoot}" />
+                                  </Border>
+                                </Grid>
+                              </Border>
+                            </ControlTemplate>
+                          </Setter>
+                        </Style>
+                      </ListBox.Styles>
                     </ListBox>
                     <Border x:Name="ModCatalogSearchSpinner"
                             Grid.RowSpan="2"
@@ -374,13 +374,9 @@ SPDX-License-Identifier: GPL-3.0-only
                             IsHitTestVisible="False"
                             HorizontalAlignment="Center"
                             VerticalAlignment="Center">
-                      <Border.Transitions>
-                        <Transitions>
-                          <DoubleTransition Property="Opacity" Duration="0:0:0.18">
-                            <DoubleTransition.Easing><easing:CubicEaseInOut /></DoubleTransition.Easing>
-                          </DoubleTransition>
-                        </Transitions>
-                      </Border.Transitions>
+                      <controls:PageFade.Transition>
+                        <DoubleTransition Duration="0:0:0.18" Easing="CubicEaseInOut" />
+                      </controls:PageFade.Transition>
                       <Path Classes="instanceToolbarSpinner modCatalogSearchSpinner"
                             Classes.loading="{Binding IsModCatalogLoading}"
                             Data="M9,1 A8,8 0 1 1 1,9"

@@ -407,11 +407,11 @@ public sealed class WizardScreenTransition
         overviewTranslation.Transitions = null;
         wizardTranslation.Transitions = null;
 
-        _overview.Opacity = showWizard ? 0 : 1;
+        PageFade.SetImmediately(_overview, showWizard ? 0 : 1);
         overviewTranslation.X = showWizard ? -28 : 0;
         _overview.IsVisible = !showWizard;
         _overview.IsHitTestVisible = !showWizard;
-        _wizard.Opacity = showWizard ? 1 : 0;
+        PageFade.SetImmediately(_wizard, showWizard ? 1 : 0);
         wizardTranslation.X = showWizard ? 0 : 36;
         _wizard.IsVisible = showWizard;
         _wizard.IsHitTestVisible = showWizard;
@@ -433,7 +433,7 @@ public sealed class WizardScreenTransition
         _overview.Transitions = null;
         translation.Transitions = null;
         _overview.IsVisible = true;
-        _overview.Opacity = 1;
+        PageFade.SetImmediately(_overview, 1);
         _overview.IsHitTestVisible = false;
         if (!_overviewSlide.IsMoving)
             translation.X = offset;
@@ -443,7 +443,7 @@ public sealed class WizardScreenTransition
 
     private static void PrepareForEntry(Control control, double offset)
     {
-        control.Opacity = 0;
+        PageFade.SetImmediately(control, 0);
         var slide = HorizontalPageSlide.For(control);
         if (!slide.IsMoving)
             slide.SetOffset(offset);
@@ -464,7 +464,7 @@ public sealed class WizardScreenTransition
         var translationTransitions = translation.Transitions;
         _wizard.Transitions = null;
         translation.Transitions = null;
-        _wizard.Opacity = 1;
+        PageFade.SetImmediately(_wizard, 1);
         if (!_wizardSlide.IsMoving)
             translation.X = offset;
         _wizard.IsVisible = true;

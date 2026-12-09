@@ -209,7 +209,7 @@ public sealed partial class NewsArticleBlockViewModel : ObservableObject, IDispo
                     : [summary];
             DetailsBlocks = Create(
                 node.Children.Where(child => child.Kind != "summary"),
-                linkCommand);
+                linkCommand, localizer);
             Nodes = DetailsSummaryNodes;
         }
         else
@@ -242,11 +242,11 @@ public sealed partial class NewsArticleBlockViewModel : ObservableObject, IDispo
         ConfigureStickerParagraph();
         Url = node.Url;
         ImageUrl = node.ImageUrl;
+        ImageAspectRatio = node.ImageAspectRatio is double ratio && ratio > 0 && double.IsFinite(ratio)
+            ? ratio : AspectRatioPanel.DefaultRatio;
         AltText = node.AltText ?? string.Empty;
         HeadingLevel = node.Level ?? 2;
         PlainText = IsCode ? ExtractText(node) : string.Empty;
-        if (IsList)
-            ListItems = CreateListItems(node, linkCommand);
     }
 
     [ObservableProperty]
@@ -270,16 +270,22 @@ public sealed partial class NewsArticleBlockViewModel : ObservableObject, IDispo
     public NewsInlineImageViewModel? StickerImage { get; private set; }
     public IReadOnlyList<NewsContentNode> StickerLeadNodes { get; private set; } = [];
     public IReadOnlyList<NewsContentNode> StickerBodyNodes { get; private set; } = [];
-    public IReadOnlyList<NewsArticleListItemViewModel> ListItems { get; private set; } = [];
+    public string? ListMarker { get; private init; }
+    public bool IsBullet => ListMarker == "•";
+    internal int ListDepth { get; private init; }
+    internal double SpacingAfter { get; private set; } = 22;
     public IReadOnlyList<NewsContentNode> DetailsSummaryNodes { get; private set; } = [];
     public IReadOnlyList<NewsContentNode> DetailsSummaryTextNodes { get; private set; } = [];
     public IReadOnlyList<NewsInlineImageViewModel> DetailsSummaryImages { get; private set; } = [];
     public IReadOnlyList<NewsArticleBlockViewModel> DetailsBlocks { get; private set; } = [];
     public string? Url { get; }
     public string? ImageUrl { get; }
+    public double ImageAspectRatio { get; }
     public bool HasVideoTitle => !string.IsNullOrWhiteSpace(VideoTitle);
     public void RefreshCulture(StringLocalizer localizer)
     {
+        if (!IsYouTube)
+            return;
         WatchOnYouTubeLabel = localizer["news.watchOnYouTube"];
         OpenInBrowserLabel = localizer["news.openInBrowser"];
     }
@@ -303,7 +309,6 @@ public sealed partial class NewsArticleBlockViewModel : ObservableObject, IDispo
     public bool IsYouTube => Kind == "youtube";
     public bool IsQuote => Kind == "blockquote";
     public bool IsDetails => Kind == "details";
-    public bool IsList => Kind is "unordered-list" or "ordered-list";
     public bool IsCode => Kind is "code-block" or "inline-code";
     public bool IsDivider => Kind == "divider";
     public bool IsCaption => Kind == "caption";
@@ -339,10 +344,19 @@ public sealed partial class NewsArticleBlockViewModel : ObservableObject, IDispo
 
     private static void AddBlock(
         NewsContentNode node,
-        ICollection<NewsArticleBlockViewModel> blocks,
+        List<NewsArticleBlockViewModel> blocks,
         ICommand? linkCommand,
         StringLocalizer localizer)
     {
+        if (node.Kind is "ordered-list" or "unordered-list")
+        {
+            var start = blocks.Count;
+            AddListRows(node, blocks, linkCommand, localizer, 0);
+            if (blocks.Count > start)
+                blocks[^1].SpacingAfter = 28;
+            return;
+        }
+
         if (node.Kind is ("paragraph" or "container") && node.Children.Any(child =>
                 child.Kind is "image" or "youtube"))
         {
@@ -419,32 +433,34 @@ public sealed partial class NewsArticleBlockViewModel : ObservableObject, IDispo
         }
     }
 
-    private static IReadOnlyList<NewsArticleListItemViewModel> CreateListItems(
+    private static void AddListRows(
         NewsContentNode list,
-        ICommand? linkCommand)
+        List<NewsArticleBlockViewModel> blocks,
+        ICommand? linkCommand,
+        StringLocalizer localizer,
+        int depth)
     {
         var ordered = list.Kind == "ordered-list";
-        return list.Children
-            .Where(child => child.Kind == "list-item")
-            .Select((item, index) =>
+        var index = 0;
+        foreach (var item in list.Children.Where(child => child.Kind == "list-item"))
+        {
+            var hasNestedLists = item.Children.Any(child => child.Kind is "ordered-list" or "unordered-list");
+            var row = hasNestedLists ? new NewsContentNode
             {
-                var nestedLists = item.Children
-                    .Where(child => child.Kind is "unordered-list" or "ordered-list")
-                    .ToList();
-                var inlineNodes = item.Children
-                    .Where(child => child.Kind is not ("unordered-list" or "ordered-list"))
-                    .ToList();
-                var children = nestedLists
-                    .SelectMany(nested => CreateListItems(nested, linkCommand))
-                    .ToList();
-
-                return new NewsArticleListItemViewModel(
-                    ordered ? $"{index + 1}." : "•",
-                    inlineNodes,
-                    children,
-                    linkCommand);
-            })
-            .ToList();
+                Kind = "list-item",
+                Children = item.Children.Where(child => child.Kind is not ("ordered-list" or "unordered-list")).ToList()
+            } : item;
+            blocks.Add(new NewsArticleBlockViewModel(row, linkCommand, localizer)
+            {
+                ListMarker = ordered ? $"{++index}." : "•",
+                ListDepth = depth,
+                SpacingAfter = 6
+            });
+            if (hasNestedLists)
+                foreach (var nested in item.Children.Where(child => child.Kind is "ordered-list" or "unordered-list"))
+                    AddListRows(nested, blocks, linkCommand, localizer, depth + 1);
+            blocks[^1].SpacingAfter = depth == 0 ? 16 : 12;
+        }
     }
 
     private void ConfigureStickerParagraph()
@@ -658,14 +674,4 @@ public sealed partial class NewsInlineImageViewModel : ObservableObject, IDispos
 
     public void Dispose()
         => ReleaseImage();
-}
-
-public sealed record NewsArticleListItemViewModel(
-    string Marker,
-    IReadOnlyList<NewsContentNode> Nodes,
-    IReadOnlyList<NewsArticleListItemViewModel> Children,
-    ICommand? LinkCommand)
-{
-    public bool IsBullet => Marker == "•";
-    public bool IsOrdered => !IsBullet;
 }

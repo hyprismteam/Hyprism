@@ -1,10 +1,14 @@
 // Copyright (C) 2026 Hyprism Launcher
 // SPDX-License-Identifier: GPL-3.0-only
 
+using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Data;
 using Avalonia.Input;
+using Avalonia.Media;
+using Avalonia.Rendering.SceneGraph;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 
 namespace Hyprism.Desktop.Controls;
@@ -33,7 +37,6 @@ public sealed class SmoothScrollViewer : ScrollViewer
             defaultValue: true);
 
     private const double WheelStep = 92;
-    private const double WheelEasingPerTick = 0.16;
     private const double TickMilliseconds = 16.0;
     private const double AutoScrollDeadZone = 14;
     private const double AutoScrollAccelerationPerTick = 0.14;
@@ -45,12 +48,11 @@ public sealed class SmoothScrollViewer : ScrollViewer
     private readonly Cursor _autoScrollIdleCursor = new(StandardCursorType.SizeAll);
     private readonly Cursor _autoScrollUpCursor = new(StandardCursorType.TopSide);
     private readonly Cursor _autoScrollDownCursor = new(StandardCursorType.BottomSide);
-    private double _targetX;
-    private double _targetY;
-    private bool _isAnimating;
+    private readonly WheelScrollAxis _wheelX = new();
+    private readonly WheelScrollAxis _wheelY = new();
     private bool _isAutoScrolling;
-    private bool _isFrameLoopActive;
-    private TimeSpan? _lastFrameTimestamp;
+    private ScrollFrame? _pendingFrame;
+    private long _lastFrameTimestamp;
     private Point _autoScrollAnchor;
     private double _autoScrollVelocity;
     private double _autoScrollTargetVelocity;
@@ -91,6 +93,8 @@ public sealed class SmoothScrollViewer : ScrollViewer
         set => SetValue(IsWheelEasingEnabledProperty, value);
     }
 
+    public bool KeepEndInView { get; set; }
+
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
         => HandlePointerWheelChanged(e);
 
@@ -104,37 +108,16 @@ public sealed class SmoothScrollViewer : ScrollViewer
 
         var maxX = Math.Max(0, Extent.Width - Viewport.Width);
         var maxY = Math.Max(0, Extent.Height - Viewport.Height);
-        var wheelDelta = e.Delta;
-        if ((maxX <= 0 && maxY <= 0) ||
-            (Math.Abs(wheelDelta.X) < double.Epsilon && Math.Abs(wheelDelta.Y) < double.Epsilon))
+        var timestamp = Stopwatch.GetTimestamp();
+        var scrollX = _wheelX.ScrollBy(Offset.X, -e.Delta.X * WheelStep, maxX, timestamp);
+        var scrollY = _wheelY.ScrollBy(Offset.Y, -e.Delta.Y * WheelStep, maxY, timestamp);
+        if (!scrollX && !scrollY)
         {
-            base.OnPointerWheelChanged(e);
-            return;
-        }
-
-        var currentTargetX = _isAnimating ? _targetX : Offset.X;
-        var currentTargetY = _isAnimating ? _targetY : Offset.Y;
-        var targetX = Math.Clamp(currentTargetX - wheelDelta.X * WheelStep, 0, maxX);
-        var targetY = Math.Clamp(currentTargetY - wheelDelta.Y * WheelStep, 0, maxY);
-        var canScrollHorizontally = Math.Abs(wheelDelta.X) >= double.Epsilon &&
-                                    maxX > 0 &&
-                                    !IsAtScrollBoundary(wheelDelta.X, Offset.X, currentTargetX, maxX);
-        var canScrollVertically = Math.Abs(wheelDelta.Y) >= double.Epsilon &&
-                                  maxY > 0 &&
-                                  !IsAtScrollBoundary(wheelDelta.Y, Offset.Y, currentTargetY, maxY);
-        if (!canScrollHorizontally && !canScrollVertically)
-        {
-            _isAnimating = false;
-            _targetX = Offset.X;
-            _targetY = Offset.Y;
             base.OnPointerWheelChanged(e);
             return;
         }
 
         StopAutoScroll();
-        _targetX = targetX;
-        _targetY = targetY;
-        _isAnimating = true;
         EnsureFrameLoop();
         e.Handled = true;
     }
@@ -150,17 +133,15 @@ public sealed class SmoothScrollViewer : ScrollViewer
             }
             else if (Extent.Height > Viewport.Height)
             {
-                _isAnimating = false;
+                StopWheelScroll();
                 _isAutoScrolling = true;
                 _autoScrollAnchor = point.Position;
                 _autoScrollVelocity = 0;
                 _autoScrollTargetVelocity = 0;
-                _targetY = Offset.Y;
                 _previousCursor = Cursor;
                 Cursor = _autoScrollIdleCursor;
                 _capturedPointer = e.Pointer;
                 e.Pointer.Capture(this);
-                EnsureFrameLoop();
             }
 
             e.Handled = true;
@@ -187,6 +168,8 @@ public sealed class SmoothScrollViewer : ScrollViewer
                         Math.Pow(distance / AutoScrollEasingScale, AutoScrollEasingExponent) * AutoScrollBaseVelocity),
                     delta);
             UpdateAutoScrollCursor();
+            if (_autoScrollTargetVelocity != 0)
+                EnsureFrameLoop();
             e.Handled = true;
             return;
         }
@@ -209,8 +192,8 @@ public sealed class SmoothScrollViewer : ScrollViewer
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         StopAutoScroll();
-        _isAnimating = false;
-        _isFrameLoopActive = false;
+        StopWheelScroll();
+        _pendingFrame = null;
         base.OnDetachedFromVisualTree(e);
     }
 
@@ -219,13 +202,15 @@ public sealed class SmoothScrollViewer : ScrollViewer
         base.OnPropertyChanged(change);
         if (change.Property == OffsetProperty)
         {
-            if (!_isApplyingOffset)
+            if (!_isApplyingOffset && Presenter is SmoothScrollContentPresenter { IsArrangingContent: true })
             {
-                _isAnimating = false;
-                var offset = change.GetNewValue<Vector>();
-                _targetX = offset.X;
-                _targetY = offset.Y;
+                // Layout moved the scroll anchor. The remaining wheel distance is still due.
+                var shift = change.GetNewValue<Vector>() - change.GetOldValue<Vector>();
+                _wheelX.ShiftTarget(shift.X);
+                _wheelY.ShiftTarget(shift.Y);
             }
+            else if (!_isApplyingOffset)
+                StopWheelScroll();
 
             SetCurrentValue(IsPastTopProperty, Offset.Y > 6);
         }
@@ -237,33 +222,39 @@ public sealed class SmoothScrollViewer : ScrollViewer
 
     private void EnsureFrameLoop()
     {
-        if (_isFrameLoopActive)
+        if (_pendingFrame is not null || !this.IsAttachedToVisualTree() || !IsEffectivelyVisible)
             return;
 
-        var topLevel = TopLevel.GetTopLevel(this);
-        if (topLevel is null)
-            return;
-
-        _isFrameLoopActive = true;
-        _lastFrameTimestamp = null;
-        topLevel.RequestAnimationFrame(OnAnimationFrame);
+        _lastFrameTimestamp = Stopwatch.GetTimestamp();
+        RequestScrollFrame();
     }
 
-    private void OnAnimationFrame(TimeSpan timestamp)
+    private void RequestScrollFrame()
     {
-        if (!_isFrameLoopActive)
+        _pendingFrame = new ScrollFrame(this);
+        InvalidateVisual();
+    }
+
+    public override void Render(DrawingContext context)
+    {
+        base.Render(context);
+        if (_pendingFrame is { } frame)
+            context.Custom(frame);
+    }
+
+    private void OnFrameRendered(ScrollFrame frame, long timestamp)
+    {
+        if (!ReferenceEquals(_pendingFrame, frame))
             return;
 
-        var topLevel = TopLevel.GetTopLevel(this);
-        if (topLevel is null || !this.IsAttachedToVisualTree())
+        _pendingFrame = null;
+        if (!IsEffectivelyVisible || !this.IsAttachedToVisualTree())
         {
-            _isFrameLoopActive = false;
+            StopWheelScroll();
+            StopAutoScroll();
             return;
         }
-
-        var deltaMilliseconds = _lastFrameTimestamp is { } previous
-            ? (timestamp - previous).TotalMilliseconds
-            : 0.0;
+        var deltaMilliseconds = Stopwatch.GetElapsedTime(_lastFrameTimestamp, timestamp).TotalMilliseconds;
         _lastFrameTimestamp = timestamp;
 
         var maxX = Math.Max(0, Extent.Width - Viewport.Width);
@@ -286,45 +277,48 @@ public sealed class SmoothScrollViewer : ScrollViewer
             }
         }
 
-        if (_isAnimating)
+        if (_wheelX.IsMoving || _wheelY.IsMoving)
         {
-            _targetX = Math.Clamp(_targetX, 0, maxX);
-            _targetY = Math.Clamp(_targetY, 0, maxY);
-            var deltaX = _targetX - Offset.X;
-            var deltaY = _targetY - Offset.Y;
-            if (Math.Abs(deltaX) < 0.5 && Math.Abs(deltaY) < 0.5)
-            {
-                SetAnimatedOffset(new Vector(_targetX, _targetY));
-                _isAnimating = false;
-            }
-            else
-            {
-                var easing = EasePerFrame(WheelEasingPerTick, deltaMilliseconds);
-                SetAnimatedOffset(new Vector(
-                    Offset.X + deltaX * easing,
-                    Offset.Y + deltaY * easing));
-            }
+            SetAnimatedOffset(new Vector(
+                _wheelX.GetOffset(Offset.X, maxX, timestamp),
+                _wheelY.GetOffset(Offset.Y, maxY, timestamp)));
         }
 
-        if (!_isAnimating && !_isAutoScrolling)
-        {
-            _isFrameLoopActive = false;
-            return;
-        }
+        if (_wheelX.IsMoving || _wheelY.IsMoving ||
+            _isAutoScrolling && (_autoScrollVelocity != 0 || _autoScrollTargetVelocity != 0))
+            RequestScrollFrame();
+        else
+            InvalidateVisual();
+    }
 
-        topLevel.RequestAnimationFrame(OnAnimationFrame);
+    // The UI animation clock can tick many times before the window draws once.
+    // Queue one offset update from the render thread for each painted scroll frame.
+    private sealed class ScrollFrame(SmoothScrollViewer viewer) : ICustomDrawOperation
+    {
+        private int _posted;
+        public Rect Bounds { get; } = new(viewer.Bounds.Size);
+        public bool HitTest(Point point) => false;
+        public bool Equals(ICustomDrawOperation? other) => ReferenceEquals(this, other);
+        public void Dispose() { }
+
+        public void Render(ImmediateDrawingContext context)
+        {
+            if (Interlocked.Exchange(ref _posted, 1) == 0)
+            {
+                var timestamp = Stopwatch.GetTimestamp();
+                Dispatcher.UIThread.Post(() => viewer.OnFrameRendered(this, timestamp), DispatcherPriority.Render);
+            }
+        }
     }
 
     private static double EasePerFrame(double perTickFactor, double deltaMilliseconds)
         => 1 - Math.Pow(1 - perTickFactor, Math.Max(0, deltaMilliseconds) / TickMilliseconds);
 
-    private static bool IsAtScrollBoundary(
-        double wheelDelta,
-        double offset,
-        double target,
-        double maximum)
-        => (wheelDelta > 0 && offset <= 0 && target <= 0) ||
-           (wheelDelta < 0 && offset >= maximum && target >= maximum);
+    private void StopWheelScroll()
+    {
+        _wheelX.Stop();
+        _wheelY.Stop();
+    }
 
     private void SetAnimatedOffset(Vector offset)
     {
@@ -341,10 +335,9 @@ public sealed class SmoothScrollViewer : ScrollViewer
 
     private void ResetScrollPosition()
     {
-        _isAnimating = false;
+        StopWheelScroll();
+        _pendingFrame = null;
         StopAutoScroll();
-        _targetX = 0;
-        _targetY = 0;
         Offset = new Vector(0, 0);
         SetCurrentValue(IsPastTopProperty, false);
     }

@@ -124,6 +124,7 @@ SPDX-License-Identifier: GPL-3.0-only
         <controls:SmoothScrollViewer Grid.Row="1"
                                      IsVisible="{Binding IsNewsArticleVisible}"
                                      EnableMiddleClickAutoScroll="True"
+                                     KeepEndInView="True"
                                      IsPastTop="{Binding IsNewsArticleScrolled, Mode=TwoWay}"
                                      ScrollContextKey="{Binding SelectedNewsItem.Url}"
                                      Background="{DynamicResource SurfaceBrush}"
@@ -227,15 +228,15 @@ SPDX-License-Identifier: GPL-3.0-only
               <StackPanel Classes="articleBody"
                           Classes.preparing="{Binding !IsNewsArticleBodyVisible}"
                           Classes.revealed="{Binding IsNewsArticleBodyVisible}">
-                <ItemsControl ItemsSource="{Binding SelectedNewsArticle.RenderedBlocks}"
-                              ItemTemplate="{StaticResource NewsArticleBlockTemplate}"
-                              ContainerPrepared="OnArticleBlockPrepared">
-                  <ItemsControl.ItemsPanel>
+                <news:NewsArticleItemsControl BlockTemplates="{StaticResource ArticleTemplates}"
+                                              ItemsSource="{Binding SelectedNewsArticle.RenderedBlocks}"
+                                              ContainerPrepared="OnArticleBlockPrepared">
+                  <news:NewsArticleItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
-                      <VirtualizingStackPanel CacheLength="1" />
+                      <news:NewsArticlePanel />
                     </ItemsPanelTemplate>
-                  </ItemsControl.ItemsPanel>
-                </ItemsControl>
+                  </news:NewsArticleItemsControl.ItemsPanel>
+                </news:NewsArticleItemsControl>
               </StackPanel>
             </Grid>
           </StackPanel>
@@ -296,11 +297,9 @@ SPDX-License-Identifier: GPL-3.0-only
                               Grid.Column="1"
                               Content="{Binding}"
                               ContentTemplate="{StaticResource NewsReaderTemplate}">
-                <ContentControl.Transitions>
-                  <Transitions>
-                    <DoubleTransition Property="Opacity" Duration="0:0:0.14" />
-                  </Transitions>
-                </ContentControl.Transitions>
+                <controls:PageFade.Transition>
+                  <DoubleTransition Duration="0:0:0.14" />
+                </controls:PageFade.Transition>
               </ContentControl>
             </Grid>
                 </Grid>

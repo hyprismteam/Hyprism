@@ -709,8 +709,12 @@ public sealed partial class InstancesView : UserControl
 
         try
         {
-            await Task.WhenAll(_hubSlide.MoveToAsync(-28),
-                Task.Delay(WizardScreenTransition.PhaseDuration, cancellationToken));
+            var exit = _hubSlide.MoveToAsync(-28);
+            var hold = Task.Delay(WizardScreenTransition.PhaseDuration, cancellationToken);
+            // Let the compositor start moving the hub before measuring the transparent destination.
+            await Dispatcher.UIThread.InvokeAsync(static () => { }, DispatcherPriority.Background, cancellationToken);
+            PrepareSectionPage(InstanceSectionScreen, 28, 0);
+            await Task.WhenAll(exit, hold);
             if (cancellationToken.IsCancellationRequested ||
                 DataContext is not InstancesViewModel { IsInstanceOverviewSection: false })
             {
@@ -718,14 +722,10 @@ public sealed partial class InstancesView : UserControl
             }
 
             InstanceHubScreen.IsVisible = false;
-            PrepareSectionPage(InstanceSectionScreen, 28, 0);
-            await Dispatcher.UIThread.InvokeAsync(static () => { }, DispatcherPriority.Loaded);
-            if (cancellationToken.IsCancellationRequested)
-                return;
-
-            InstanceSectionScreen.IsHitTestVisible = true;
             InstanceSectionScreen.Opacity = 1;
             await _sectionSlide.MoveToAsync(0);
+            if (!cancellationToken.IsCancellationRequested)
+                InstanceSectionScreen.IsHitTestVisible = true;
         }
         catch (OperationCanceledException)
         {
@@ -771,9 +771,10 @@ public sealed partial class InstancesView : UserControl
             if (cancellationToken.IsCancellationRequested)
                 return;
 
-            InstanceHubScreen.IsHitTestVisible = true;
             InstanceHubScreen.Opacity = 1;
             await _hubSlide.MoveToAsync(0);
+            if (!cancellationToken.IsCancellationRequested)
+                InstanceHubScreen.IsHitTestVisible = true;
         }
         catch (OperationCanceledException)
         {
@@ -785,27 +786,21 @@ public sealed partial class InstancesView : UserControl
     {
         CancelSectionAnimation();
         var showHub = DataContext is not InstancesViewModel { IsInstanceOverviewSection: false };
-        var hubTransitions = InstanceHubScreen.Transitions;
-        var sectionTransitions = InstanceSectionScreen.Transitions;
         if (showHub && DataContext is InstancesViewModel viewModel)
             viewModel.CompleteInstanceSectionClose();
         else if (!showHub && DataContext is InstancesViewModel sectionViewModel)
             sectionViewModel.SynchronizeDisplayedInstanceSection();
-        InstanceHubScreen.Transitions = null;
-        InstanceSectionScreen.Transitions = null;
         var compact = _layoutHost.IsCompact;
         InstanceHubScreen.IsVisible = compact || showHub;
         InstanceHubScreen.IsHitTestVisible = showHub;
-        InstanceHubScreen.Opacity = compact || showHub ? 1 : 0;
+        PageFade.SetImmediately(InstanceHubScreen, compact || showHub ? 1 : 0);
         _hubSlide.SetOffset(compact || showHub ? 0 : -28);
         InstanceSectionScreen.IsVisible = !showHub;
         InstanceSectionScreen.IsHitTestVisible = !showHub;
-        InstanceSectionScreen.Opacity = showHub ? 0 : 1;
+        PageFade.SetImmediately(InstanceSectionScreen, showHub ? 0 : 1);
         _sectionSlide.SetOffset(showHub
             ? compact ? GetSectionSlideDistance() : 28
             : 0);
-        InstanceHubScreen.Transitions = hubTransitions;
-        InstanceSectionScreen.Transitions = sectionTransitions;
         ApplyModCatalogPreviewStateImmediately(showHub);
         ApplyModCatalogInstallStateImmediately();
     }
@@ -816,7 +811,7 @@ public sealed partial class InstancesView : UserControl
         var cancellationToken = _sectionAnimationCancellation.Token;
         InstanceHubScreen.IsVisible = true;
         InstanceHubScreen.IsHitTestVisible = false;
-        InstanceHubScreen.Opacity = 1;
+        PageFade.SetImmediately(InstanceHubScreen, 1);
         _hubSlide.SetOffset(0);
         PrepareSectionPage(InstanceSectionScreen, GetSectionSlideDistance(), 1);
 
@@ -827,8 +822,9 @@ public sealed partial class InstancesView : UserControl
             return;
         }
 
-        InstanceSectionScreen.IsHitTestVisible = true;
         await _sectionSlide.MoveToAsync(0, CompactSectionSlideDuration);
+        if (!cancellationToken.IsCancellationRequested)
+            InstanceSectionScreen.IsHitTestVisible = true;
     }
 
     private async Task PlayCompactSectionCloseAnimationAsync()
@@ -844,7 +840,7 @@ public sealed partial class InstancesView : UserControl
         InstanceSectionScreen.IsHitTestVisible = false;
         InstanceHubScreen.IsVisible = true;
         InstanceHubScreen.IsHitTestVisible = false;
-        InstanceHubScreen.Opacity = 1;
+        PageFade.SetImmediately(InstanceHubScreen, 1);
         _hubSlide.SetOffset(0);
         await _sectionSlide.MoveToAsync(GetSectionSlideDistance(), CompactSectionSlideDuration);
         if (cancellationToken.IsCancellationRequested ||
@@ -854,21 +850,18 @@ public sealed partial class InstancesView : UserControl
         }
 
         InstanceSectionScreen.IsVisible = false;
-        InstanceSectionScreen.Opacity = 0;
+        PageFade.SetImmediately(InstanceSectionScreen, 0);
         viewModel.CompleteInstanceSectionClose();
         InstanceHubScreen.IsHitTestVisible = true;
     }
 
     private static void PrepareSectionPage(Control page, double offset, double opacity)
     {
-        var transitions = page.Transitions;
-        page.Transitions = null;
-        page.Opacity = opacity;
+        PageFade.SetImmediately(page, opacity);
         var slide = HorizontalPageSlide.For(page);
         if (!slide.IsMoving)
             slide.SetOffset(offset);
         page.IsVisible = true;
-        page.Transitions = transitions;
     }
 
     private double GetSectionSlideDistance()

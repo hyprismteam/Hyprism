@@ -27,6 +27,7 @@ SPDX-License-Identifier: GPL-3.0-only
                    AutoPlay="True"
                    RepeatCount="1"
                    ClipToBounds="False"
+                   CacheMode="BitmapCache"
                    OpacityMask="{DynamicResource TextPrimaryBrush}"
                    Stretch="Uniform" />
   </Border>

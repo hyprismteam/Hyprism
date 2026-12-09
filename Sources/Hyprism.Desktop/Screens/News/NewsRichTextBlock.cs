@@ -42,8 +42,18 @@ public sealed class NewsRichTextBlock : TextBlock
     public static readonly StyledProperty<ICommand?> LinkCommandProperty =
         AvaloniaProperty.Register<NewsRichTextBlock, ICommand?>(nameof(LinkCommand));
 
+    public static readonly StyledProperty<IBrush?> BulletBrushProperty =
+        AvaloniaProperty.Register<NewsRichTextBlock, IBrush?>(nameof(BulletBrush));
+
+    public IBrush? BulletBrush
+    {
+        get => GetValue(BulletBrushProperty);
+        set => SetValue(BulletBrushProperty, value);
+    }
+
     static NewsRichTextBlock()
     {
+        AffectsRender<NewsRichTextBlock>(BulletBrushProperty);
         NodesProperty.Changed.AddClassHandler<NewsRichTextBlock>((control, _) => control.InvalidateContent());
         InlineImagesProperty.Changed.AddClassHandler<NewsRichTextBlock>((control, _) => control.InvalidateContent());
     }
@@ -74,6 +84,13 @@ public sealed class NewsRichTextBlock : TextBlock
 
     internal void RefreshThemeColors() => InvalidateContent();
 
+    protected override void RenderTextLayout(DrawingContext context, Point origin)
+    {
+        if (BulletBrush is { } brush)
+            context.DrawEllipse(brush, null, new Point(3.5, origin.Y + LineHeight / 2), 2.5, 2.5);
+        base.RenderTextLayout(context, origin);
+    }
+
     protected override Size MeasureOverride(Size availableSize)
     {
         if (_needsRebuild)
@@ -90,9 +107,15 @@ public sealed class NewsRichTextBlock : TextBlock
         _pressedLink = null;
         _links.Clear();
         _textPosition = 0;
-        if (Nodes is [{ Kind: "text", Text: { } text }])
+        var plainText = Nodes switch
         {
-            Text = text;
+            [{ Kind: "text", Text: var text }] => text,
+            [{ Kind: "paragraph", Children: [{ Kind: "text", Text: var text }] }] => text,
+            _ => null
+        };
+        if (plainText is not null)
+        {
+            Text = plainText;
             return;
         }
 

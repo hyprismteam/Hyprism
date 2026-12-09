@@ -6,8 +6,11 @@ using System.Collections.Specialized;
 using System.Diagnostics;
 using System.Net;
 using Avalonia;
+using Avalonia.Animation;
+using Avalonia.Automation.Peers;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
+using Avalonia.Rendering.Composition;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -26,6 +29,42 @@ namespace Hyprism.Desktop.Tests;
 
 public sealed class AvaloniaPerformanceTests
 {
+    [AvaloniaFact]
+    public async Task PageFadeCanReverseAndSnapWithoutTickingOpacityOnTheDispatcher()
+    {
+        var page = new Border();
+        PageFade.SetTransition(page, new DoubleTransition { Duration = TimeSpan.FromSeconds(1.8) });
+        var window = new Window { Content = page };
+        try
+        {
+            window.Show();
+            var visual = ElementComposition.GetElementVisual(page)!;
+            Assert.True(visual.ImplicitAnimations!.ContainsKey(nameof(visual.Opacity)));
+            var changes = 0;
+            page.PropertyChanged += (_, e) =>
+            {
+                if (e.Property == Visual.OpacityProperty)
+                    changes++;
+            };
+            page.Opacity = 0;
+            await visual.Compositor.RequestCommitAsync();
+            page.Opacity = 1;
+            PageFade.SetImmediately(page, 1);
+            await visual.Compositor.RequestCommitAsync();
+            Assert.Equal(2, changes);
+            Assert.Equal(1, visual.Opacity);
+            PageFade.SetTransition(page, new DoubleTransition { Duration = TimeSpan.Zero });
+            page.Opacity = 0;
+            await visual.Compositor.RequestCommitAsync();
+            Assert.False(visual.ImplicitAnimations.ContainsKey(nameof(visual.Opacity)));
+            Assert.Equal(0, visual.Opacity);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     [AvaloniaFact]
     public void MainWindowInitialVisualTreeStaysWithinBudget()
     {
@@ -108,8 +147,10 @@ public sealed class AvaloniaPerformanceTests
             Assert.Equal(3, lists.Count);
             Assert.All(lists, list =>
             {
-                var panel = Assert.IsType<VirtualizingStackPanel>(list.ItemsPanel!.Build());
-                Assert.Equal(1, panel.CacheLength);
+                if (list.Name == "ModCatalogList")
+                    Assert.IsType<ModCatalogPanel>(list.ItemsPanel!.Build());
+                else
+                    Assert.Equal(1, Assert.IsType<VirtualizingStackPanel>(list.ItemsPanel!.Build()).CacheLength);
             });
         }
         finally
@@ -200,10 +241,10 @@ public sealed class AvaloniaPerformanceTests
         news.Setup(client => client.GetNewsArticleAsync(url)).ReturnsAsync(new NewsArticleResponse
         {
             Url = url,
-            Content = Enumerable.Range(1, 80).Select(index => new NewsContentNode
+            Content = [new NewsContentNode
             {
                 Kind = "ordered-list",
-                Children = [new NewsContentNode
+                Children = Enumerable.Range(1, 500).Select(index => new NewsContentNode
                 {
                     Kind = "list-item",
                     Children =
@@ -223,8 +264,8 @@ public sealed class AvaloniaPerformanceTests
                             }]
                         }
                     ]
-                }]
-            }).ToList()
+                }).ToList()
+            }]
         });
         using var http = new HttpClient(new ImageRequestHandler());
         using var model = new NewsViewModel(news.Object, Mock.Of<IExternalUriLauncher>(), http, new StringLocalizer("ru-RU"));
@@ -237,10 +278,14 @@ public sealed class AvaloniaPerformanceTests
             await model.FeaturedNews!.OpenCommand.ExecuteAsync(null);
             var scroll = view.GetVisualDescendants().OfType<ScrollViewer>()
                 .Single(control => control.Classes.Contains("newsArticleScroll") && control.IsEffectivelyVisible);
+            var items = scroll.GetVisualDescendants().OfType<NewsArticleItemsControl>().Single();
+            Assert.Equal(1_000, items.ItemCount);
+            Assert.Equal("500.", model.SelectedNewsArticle!.Blocks[^2].ListMarker);
             foreach (var position in new[] { 0.0, 0.45, 0.95, 0.2, 0.0 })
             {
                 scroll.Offset = new Vector(0, position * (scroll.Extent.Height - scroll.Viewport.Height));
                 window.UpdateLayout();
+                Assert.InRange(items.GetRealizedContainers().Count(), 1, 40);
                 var rows = scroll.GetVisualDescendants().OfType<NewsRichTextBlock>()
                     .Where(row => row.IsEffectivelyVisible &&
                         row.TranslatePoint(new Point(0, row.Bounds.Height / 2), scroll) is { } point &&
@@ -249,7 +294,8 @@ public sealed class AvaloniaPerformanceTests
                 Assert.NotEmpty(rows);
                 foreach (var row in rows)
                 {
-                    var item = Assert.IsType<NewsArticleListItemViewModel>(row.DataContext);
+                    var item = Assert.IsType<NewsArticleBlockViewModel>(row.DataContext);
+                    Assert.Equal("list-item", item.Kind);
                     var node = Assert.Single(item.Nodes);
                     Assert.Equal(node.Text ?? Assert.Single(node.Children).Text, row.Text ?? row.Inlines?.Text);
                 }
@@ -261,8 +307,10 @@ public sealed class AvaloniaPerformanceTests
         }
     }
 
-    [AvaloniaFact]
-    public async Task DiscoveryReadsInstalledModsOffDispatcherAndLoadsRealizedRowImages()
+    [AvaloniaTheory]
+    [InlineData(900)]
+    [InlineData(1180)]
+    public async Task DiscoveryReadsInstalledModsOffDispatcherAndLoadsRealizedRowImages(int width)
     {
         var uiReads = 0;
         var manager = new Mock<IModManager>();
@@ -292,10 +340,15 @@ public sealed class AvaloniaPerformanceTests
             remoteImageCache: new RemoteImageCache(http));
         var model = shell.Instances;
         var view = new InstancesView { DataContext = model };
-        var window = new Window { Width = 1180, Height = 760, Content = view };
+        var window = new Window { Width = width, Height = 760, Content = view };
         try
         {
             window.Show();
+            var instanceButton = view.GetVisualDescendants().OfType<Button>().First(button =>
+                button.Classes.Contains("managerListItem") && button.DataContext is InstanceItemViewModel);
+            new ButtonAutomationPeer(instanceButton).Invoke();
+            await AvaloniaTestWait.UntilAsync(() =>
+                !HorizontalPageSlide.For(view.FindControl<Grid>("InstancesContent")!).IsMoving);
             model.SelectInstanceSectionCommand.Execute("browse");
             ListBox? catalog = null;
             await AvaloniaTestWait.UntilAsync(() =>
@@ -315,9 +368,35 @@ public sealed class AvaloniaPerformanceTests
             Assert.Null(catalog.ContainerFromIndex(catalog.ItemCount - 1));
             Assert.DoesNotContain("/mods/24.png", imageHandler.Requests);
 
+            var initialRows = catalog.GetRealizedContainers().ToArray();
+            var detached = 0;
+            foreach (var row in initialRows)
+                row.DetachedFromVisualTree += (_, _) => detached++;
+
             catalog.ScrollIntoView(last);
             await AvaloniaTestWait.UntilAsync(() => last.Icon is not null);
             Assert.Contains("/mods/24.png", imageHandler.Requests);
+            Assert.Null(catalog.ContainerFromIndex(0));
+            Assert.Same(last, catalog.ContainerFromIndex(catalog.ItemCount - 1)!.DataContext);
+            Assert.NotEmpty(catalog.GetRealizedContainers().Intersect(initialRows));
+            Assert.Equal(0, detached);
+
+            var section = view.FindControl<Grid>("InstanceSectionScreen")!;
+            model.CloseInstanceSectionCommand.Execute(null);
+            await AvaloniaTestWait.UntilAsync(() => !section.IsVisible);
+            model.SelectInstanceSectionCommand.Execute("browse");
+            await AvaloniaTestWait.UntilAsync(() => section.IsHitTestVisible);
+            var scroll = catalog.GetVisualDescendants().OfType<ScrollViewer>().First();
+            var visible = catalog.GetRealizedContainers().Where(row =>
+                row.IsEffectivelyVisible && row.TranslatePoint(new Point(0, row.Bounds.Height / 2), scroll) is { } p &&
+                p.Y >= 0 && p.Y < scroll.Viewport.Height).ToArray();
+            Assert.True(visible.Length >= 3);
+            Assert.Contains(visible, row => ReferenceEquals(row.DataContext, last));
+
+            catalog.ScrollIntoView(0);
+            window.UpdateLayout();
+            Assert.Same(model.ModCatalogItems[0], catalog.ContainerFromIndex(0)!.DataContext);
+            Assert.Null(catalog.ContainerFromIndex(catalog.ItemCount - 1));
         }
         finally
         {

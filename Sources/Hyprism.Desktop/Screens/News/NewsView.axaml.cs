@@ -3,7 +3,6 @@
 
 using System.ComponentModel;
 using Avalonia;
-using Avalonia.Animation;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
@@ -16,14 +15,12 @@ public sealed partial class NewsView : UserControl
     private const double WideNewsLayoutThreshold = 1180;
 
     private readonly AdaptiveMasterDetailHost _layoutHost;
-    private readonly Transitions? _wideArticleTransitions;
     private INotifyPropertyChanged? _observedViewModel;
     private int _wideArticleTransitionVersion;
 
     public NewsView()
     {
         InitializeComponent();
-        _wideArticleTransitions = WideArticleHost.Transitions;
         _layoutHost = new AdaptiveMasterDetailHost(
             CompactNewsShell,
             CompactNewsFeedBackground,
@@ -75,15 +72,13 @@ public sealed partial class NewsView : UserControl
         }
 
         var transitionVersion = ++_wideArticleTransitionVersion;
-        WideArticleHost.Transitions = null;
-        WideArticleHost.Opacity = 0;
+        PageFade.SetImmediately(WideArticleHost, 0);
 
         Dispatcher.UIThread.Post(() =>
         {
             if (transitionVersion != _wideArticleTransitionVersion)
                 return;
 
-            WideArticleHost.Transitions = _wideArticleTransitions;
             WideArticleHost.Opacity = 1;
         }, DispatcherPriority.Background);
     }
