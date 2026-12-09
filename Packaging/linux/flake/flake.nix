@@ -48,6 +48,22 @@
             wayland
             zlib
           ];
+          fhs = pkgs.buildFHSEnv {
+            name = "hyprism-fhs";
+            targetPkgs =
+              pkgs:
+              runtimeLibraries
+              ++ (with pkgs; [
+                alsa-lib
+                dejavu_fonts.minimal
+                libpulseaudio
+                libxinerama
+                vulkan-loader
+              ]);
+            runScript = "env";
+            # A running game can outlive the launcher.
+            dieWithParent = false;
+          };
           hyprism = pkgs.buildDotnetModule {
             pname = "hyprism";
             inherit version;
@@ -57,12 +73,22 @@
             nugetDeps = ./nix/deps.json;
             runtimeId = "linux-x64";
             dotnet-sdk = pkgs.dotnetCorePackages.sdk_10_0;
-            dotnet-runtime = pkgs.dotnetCorePackages.runtime_10_0;
-            executables = [ "Hyprism.Desktop" "Hyprism.LocalNode" ];
+            dotnet-runtime = pkgs.dotnetCorePackages.aspnetcore_10_0;
+            executables = [
+              "Hyprism.Desktop"
+              "Hyprism.LocalNode"
+            ];
 
             nativeBuildInputs = [ pkgs.autoPatchelfHook ];
             buildInputs = runtimeLibraries;
             runtimeDeps = runtimeLibraries;
+            makeWrapperArgs = [
+              "--unset"
+              "DOTNET_ROOT_X64"
+              "--set-default"
+              "HYPRISM_BUTLER_PATH"
+              (lib.getExe' pkgs.butler "butler")
+            ];
 
             postInstall = ''
               install -d "$out/bin"
@@ -76,7 +102,15 @@
             '';
 
             postFixup = ''
-              mv "$out/bin/Hyprism.Desktop" "$out/bin/Hyprism Launcher"
+              mv "$out/bin/Hyprism.Desktop" "$out/bin/.Hyprism.Desktop-wrapper"
+              cat > "$out/bin/Hyprism Launcher" <<EOF
+              #!${pkgs.runtimeShell}
+              if [ -e /etc/NIXOS ]; then
+                exec ${lib.getExe fhs} "$out/bin/.Hyprism.Desktop-wrapper" "\$@"
+              fi
+              exec "$out/bin/.Hyprism.Desktop-wrapper" "\$@"
+              EOF
+              chmod +x "$out/bin/Hyprism Launcher"
               ln -s "Hyprism Launcher" "$out/bin/hyprism"
             '';
 

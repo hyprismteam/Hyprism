@@ -10,7 +10,7 @@ namespace Hyprism.Core.Game.Patching;
 public interface IButlerClient
 {
     /// <summary>
-    /// Gets the filesystem path to the Butler executable
+    /// Gets the configured executable path or the managed Butler path.
     /// </summary>
     /// <returns>The absolute path to the Butler binary</returns>
     string GetButlerPath();
@@ -22,11 +22,12 @@ public interface IButlerClient
     bool IsButlerInstalled();
 
     /// <summary>
-    /// Ensures Butler is installed, downloading it if necessary
+    /// Verifies the configured Butler executable when supplied, or installs a managed copy as needed.
     /// </summary>
     /// <param name="progressCallback">Optional callback for reporting progress (percentage, status message)</param>
     /// <param name="cancellationToken">Token used to cancel installation</param>
     /// <returns>The path to the installed Butler executable</returns>
+    /// <exception cref="InvalidOperationException">The configured Butler executable could not run successfully.</exception>
     /// <exception cref="OperationCanceledException">Thrown when Butler installation is cancelled</exception>
     Task<string> EnsureButlerInstalledAsync(
         Action<int, string>? progressCallback = null,

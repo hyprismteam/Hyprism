@@ -4,7 +4,6 @@
 using System.ComponentModel;
 using System.Linq;
 using Avalonia;
-using Avalonia.Animation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
@@ -18,15 +17,15 @@ namespace Hyprism.Desktop.Screens.Instances;
 
 public sealed partial class InstancesView : UserControl
 {
-    private static readonly TimeSpan CompactContentTransitionDuration = MotionDurations.CompactPageSlide;
     private static readonly TimeSpan CompactSectionSlideDuration = MotionDurations.CompactSectionSlide;
-    private static readonly TimeSpan WideSectionSlideDuration = MotionDurations.ContentFade;
     private readonly WizardHost _creatorWizard;
     private readonly AdaptiveMasterDetailHost _layoutHost;
     private readonly ReorderableListController _instanceReorder;
     private readonly WizardScreenTransition _modCatalogPreviewTransition;
     private readonly WizardScreenTransition _modCatalogInstallTransition;
     private readonly WizardScreenTransition _modCatalogInstallToInstanceTransition;
+    private readonly HorizontalPageSlide _sectionSlide;
+    private readonly HorizontalPageSlide _hubSlide;
     private INotifyPropertyChanged? _viewModel;
     private bool _creatorOpenedFromCompactList;
     private bool _creatorTransitionActive;
@@ -40,6 +39,8 @@ public sealed partial class InstancesView : UserControl
     public InstancesView()
     {
         InitializeComponent();
+        _sectionSlide = HorizontalPageSlide.For(InstanceSectionScreen);
+        _hubSlide = HorizontalPageSlide.For(InstanceHubScreen);
         _modCatalogPreviewTransition = new WizardScreenTransition(
             InstanceSectionScreen,
             InstanceModCatalogPreviewPage);
@@ -600,7 +601,7 @@ public sealed partial class InstancesView : UserControl
 
                 _layoutHost.OpenDetail();
                 InstanceCreatorContentView.RefreshBranchIndicator();
-                await Task.Delay(CompactContentTransitionDuration);
+                await _layoutHost.DetailTransition;
                 return;
             }
 
@@ -634,7 +635,7 @@ public sealed partial class InstancesView : UserControl
             {
                 _creatorWizard.Cancel();
                 _layoutHost.TryCloseDetail();
-                await Task.Delay(CompactContentTransitionDuration);
+                await _layoutHost.DetailTransition;
                 if (revision == _creatorNavigationRevision &&
                     DataContext is InstancesViewModel { IsInstanceCreatorOpen: false })
                 {
@@ -702,17 +703,14 @@ public sealed partial class InstancesView : UserControl
 
         _sectionAnimationCancellation = new CancellationTokenSource();
         var cancellationToken = _sectionAnimationCancellation.Token;
-        var hubTranslation = (TranslateTransform)InstanceHubScreen.RenderTransform!;
-        var sectionTranslation = (TranslateTransform)InstanceSectionScreen.RenderTransform!;
-        SetSectionTranslationDuration(WideSectionSlideDuration);
         InstanceHubScreen.IsHitTestVisible = false;
         InstanceSectionScreen.IsHitTestVisible = false;
         InstanceHubScreen.Opacity = 0;
-        hubTranslation.X = -28;
 
         try
         {
-            await Task.Delay(WizardScreenTransition.PhaseDuration, cancellationToken);
+            await Task.WhenAll(_hubSlide.MoveToAsync(-28),
+                Task.Delay(WizardScreenTransition.PhaseDuration, cancellationToken));
             if (cancellationToken.IsCancellationRequested ||
                 DataContext is not InstancesViewModel { IsInstanceOverviewSection: false })
             {
@@ -720,14 +718,14 @@ public sealed partial class InstancesView : UserControl
             }
 
             InstanceHubScreen.IsVisible = false;
-            PrepareSectionForEntry(sectionTranslation);
+            PrepareSectionPage(InstanceSectionScreen, 28, 0);
             await Dispatcher.UIThread.InvokeAsync(static () => { }, DispatcherPriority.Loaded);
             if (cancellationToken.IsCancellationRequested)
                 return;
 
             InstanceSectionScreen.IsHitTestVisible = true;
             InstanceSectionScreen.Opacity = 1;
-            sectionTranslation.X = 0;
+            await _sectionSlide.MoveToAsync(0);
         }
         catch (OperationCanceledException)
         {
@@ -752,15 +750,13 @@ public sealed partial class InstancesView : UserControl
 
         _sectionAnimationCancellation = new CancellationTokenSource();
         var cancellationToken = _sectionAnimationCancellation.Token;
-        var sectionTranslation = (TranslateTransform)InstanceSectionScreen.RenderTransform!;
-        SetSectionTranslationDuration(WideSectionSlideDuration);
         InstanceSectionScreen.IsHitTestVisible = false;
         InstanceSectionScreen.Opacity = 0;
-        sectionTranslation.X = 28;
 
         try
         {
-            await Task.Delay(WizardScreenTransition.PhaseDuration, cancellationToken);
+            await Task.WhenAll(_sectionSlide.MoveToAsync(28),
+                Task.Delay(WizardScreenTransition.PhaseDuration, cancellationToken));
             if (cancellationToken.IsCancellationRequested ||
                 DataContext is not InstancesViewModel { IsInstanceOverviewSection: true })
             {
@@ -770,15 +766,14 @@ public sealed partial class InstancesView : UserControl
             InstanceSectionScreen.IsVisible = false;
             if (DataContext is InstancesViewModel viewModel)
                 viewModel.CompleteInstanceSectionClose();
-            var hubTranslation = (TranslateTransform)InstanceHubScreen.RenderTransform!;
-            PrepareHubForEntry(hubTranslation);
+            PrepareSectionPage(InstanceHubScreen, -28, 0);
             await Dispatcher.UIThread.InvokeAsync(static () => { }, DispatcherPriority.Loaded);
             if (cancellationToken.IsCancellationRequested)
                 return;
 
             InstanceHubScreen.IsHitTestVisible = true;
             InstanceHubScreen.Opacity = 1;
-            hubTranslation.X = 0;
+            await _hubSlide.MoveToAsync(0);
         }
         catch (OperationCanceledException)
         {
@@ -790,36 +785,27 @@ public sealed partial class InstancesView : UserControl
     {
         CancelSectionAnimation();
         var showHub = DataContext is not InstancesViewModel { IsInstanceOverviewSection: false };
-        var hubTranslation = (TranslateTransform)InstanceHubScreen.RenderTransform!;
-        var sectionTranslation = (TranslateTransform)InstanceSectionScreen.RenderTransform!;
         var hubTransitions = InstanceHubScreen.Transitions;
         var sectionTransitions = InstanceSectionScreen.Transitions;
-        var hubTranslationTransitions = hubTranslation.Transitions;
-        var sectionTranslationTransitions = sectionTranslation.Transitions;
         if (showHub && DataContext is InstancesViewModel viewModel)
             viewModel.CompleteInstanceSectionClose();
         else if (!showHub && DataContext is InstancesViewModel sectionViewModel)
             sectionViewModel.SynchronizeDisplayedInstanceSection();
         InstanceHubScreen.Transitions = null;
         InstanceSectionScreen.Transitions = null;
-        hubTranslation.Transitions = null;
-        sectionTranslation.Transitions = null;
         var compact = _layoutHost.IsCompact;
         InstanceHubScreen.IsVisible = compact || showHub;
         InstanceHubScreen.IsHitTestVisible = showHub;
         InstanceHubScreen.Opacity = compact || showHub ? 1 : 0;
-        hubTranslation.X = compact || showHub ? 0 : -28;
+        _hubSlide.SetOffset(compact || showHub ? 0 : -28);
         InstanceSectionScreen.IsVisible = !showHub;
         InstanceSectionScreen.IsHitTestVisible = !showHub;
         InstanceSectionScreen.Opacity = showHub ? 0 : 1;
-        sectionTranslation.X = showHub
+        _sectionSlide.SetOffset(showHub
             ? compact ? GetSectionSlideDistance() : 28
-            : 0;
+            : 0);
         InstanceHubScreen.Transitions = hubTransitions;
         InstanceSectionScreen.Transitions = sectionTransitions;
-        hubTranslation.Transitions = hubTranslationTransitions;
-        sectionTranslation.Transitions = sectionTranslationTransitions;
-        SetSectionTranslationDuration(compact ? CompactSectionSlideDuration : WideSectionSlideDuration);
         ApplyModCatalogPreviewStateImmediately(showHub);
         ApplyModCatalogInstallStateImmediately();
     }
@@ -828,14 +814,11 @@ public sealed partial class InstancesView : UserControl
     {
         _sectionAnimationCancellation = new CancellationTokenSource();
         var cancellationToken = _sectionAnimationCancellation.Token;
-        var sectionTranslation = (TranslateTransform)InstanceSectionScreen.RenderTransform!;
-        SetSectionTranslationDuration(CompactSectionSlideDuration);
-
         InstanceHubScreen.IsVisible = true;
         InstanceHubScreen.IsHitTestVisible = false;
         InstanceHubScreen.Opacity = 1;
-        ((TranslateTransform)InstanceHubScreen.RenderTransform!).X = 0;
-        PrepareCompactSectionForEntry(sectionTranslation);
+        _hubSlide.SetOffset(0);
+        PrepareSectionPage(InstanceSectionScreen, GetSectionSlideDistance(), 1);
 
         await Dispatcher.UIThread.InvokeAsync(static () => { }, DispatcherPriority.Loaded);
         if (cancellationToken.IsCancellationRequested ||
@@ -845,7 +828,7 @@ public sealed partial class InstancesView : UserControl
         }
 
         InstanceSectionScreen.IsHitTestVisible = true;
-        sectionTranslation.X = 0;
+        await _sectionSlide.MoveToAsync(0, CompactSectionSlideDuration);
     }
 
     private async Task PlayCompactSectionCloseAnimationAsync()
@@ -858,85 +841,38 @@ public sealed partial class InstancesView : UserControl
 
         _sectionAnimationCancellation = new CancellationTokenSource();
         var cancellationToken = _sectionAnimationCancellation.Token;
-        var sectionTranslation = (TranslateTransform)InstanceSectionScreen.RenderTransform!;
-        SetSectionTranslationDuration(CompactSectionSlideDuration);
         InstanceSectionScreen.IsHitTestVisible = false;
         InstanceHubScreen.IsVisible = true;
         InstanceHubScreen.IsHitTestVisible = false;
         InstanceHubScreen.Opacity = 1;
-        ((TranslateTransform)InstanceHubScreen.RenderTransform!).X = 0;
-        sectionTranslation.X = GetSectionSlideDistance();
-
-        try
+        _hubSlide.SetOffset(0);
+        await _sectionSlide.MoveToAsync(GetSectionSlideDistance(), CompactSectionSlideDuration);
+        if (cancellationToken.IsCancellationRequested ||
+            DataContext is not InstancesViewModel { IsInstanceOverviewSection: true } viewModel)
         {
-            await Task.Delay(CompactSectionSlideDuration + TimeSpan.FromMilliseconds(20), cancellationToken);
-            if (cancellationToken.IsCancellationRequested ||
-                DataContext is not InstancesViewModel { IsInstanceOverviewSection: true })
-            {
-                return;
-            }
+            return;
+        }
 
-            InstanceSectionScreen.IsVisible = false;
-            InstanceSectionScreen.Opacity = 0;
-            if (DataContext is InstancesViewModel viewModel)
-                viewModel.CompleteInstanceSectionClose();
-            InstanceHubScreen.IsHitTestVisible = true;
-        }
-        catch (OperationCanceledException)
-        {
-            // Opening a section again replaces the pending compact slide
-        }
+        InstanceSectionScreen.IsVisible = false;
+        InstanceSectionScreen.Opacity = 0;
+        viewModel.CompleteInstanceSectionClose();
+        InstanceHubScreen.IsHitTestVisible = true;
     }
 
-    private void PrepareCompactSectionForEntry(TranslateTransform translation)
+    private static void PrepareSectionPage(Control page, double offset, double opacity)
     {
-        var transitions = InstanceSectionScreen.Transitions;
-        var translationTransitions = translation.Transitions;
-        InstanceSectionScreen.Transitions = null;
-        translation.Transitions = null;
-        InstanceSectionScreen.Opacity = 1;
-        translation.X = GetSectionSlideDistance();
-        InstanceSectionScreen.IsVisible = true;
-        InstanceSectionScreen.Transitions = transitions;
-        translation.Transitions = translationTransitions;
+        var transitions = page.Transitions;
+        page.Transitions = null;
+        page.Opacity = opacity;
+        var slide = HorizontalPageSlide.For(page);
+        if (!slide.IsMoving)
+            slide.SetOffset(offset);
+        page.IsVisible = true;
+        page.Transitions = transitions;
     }
 
     private double GetSectionSlideDistance()
         => Math.Max(1, InstancesContent.Bounds.Width > 0 ? InstancesContent.Bounds.Width : Bounds.Width);
-
-    private void SetSectionTranslationDuration(TimeSpan duration)
-    {
-        var translation = (TranslateTransform)InstanceSectionScreen.RenderTransform!;
-        var transition = translation.Transitions?.OfType<DoubleTransition>().FirstOrDefault();
-        if (transition is not null)
-            transition.Duration = duration;
-    }
-
-    private void PrepareSectionForEntry(TranslateTransform translation)
-    {
-        var transitions = InstanceSectionScreen.Transitions;
-        var translationTransitions = translation.Transitions;
-        InstanceSectionScreen.Transitions = null;
-        translation.Transitions = null;
-        InstanceSectionScreen.Opacity = 0;
-        translation.X = 28;
-        InstanceSectionScreen.IsVisible = true;
-        InstanceSectionScreen.Transitions = transitions;
-        translation.Transitions = translationTransitions;
-    }
-
-    private void PrepareHubForEntry(TranslateTransform translation)
-    {
-        var transitions = InstanceHubScreen.Transitions;
-        var translationTransitions = translation.Transitions;
-        InstanceHubScreen.Transitions = null;
-        translation.Transitions = null;
-        InstanceHubScreen.Opacity = 0;
-        translation.X = -28;
-        InstanceHubScreen.IsVisible = true;
-        InstanceHubScreen.Transitions = transitions;
-        translation.Transitions = translationTransitions;
-    }
 
     private void CancelSectionAnimation()
     {

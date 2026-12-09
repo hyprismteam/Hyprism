@@ -3,10 +3,10 @@
 
 using System.ComponentModel;
 using Avalonia;
+using Avalonia.Animation;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
-using Avalonia.VisualTree;
 using Hyprism.Desktop.Controls;
 
 namespace Hyprism.Desktop.Screens.News;
@@ -16,13 +16,14 @@ public sealed partial class NewsView : UserControl
     private const double WideNewsLayoutThreshold = 1180;
 
     private readonly AdaptiveMasterDetailHost _layoutHost;
+    private readonly Transitions? _wideArticleTransitions;
     private INotifyPropertyChanged? _observedViewModel;
     private int _wideArticleTransitionVersion;
-    private bool? _usesWideNewsLayout;
 
     public NewsView()
     {
         InitializeComponent();
+        _wideArticleTransitions = WideArticleHost.Transitions;
         _layoutHost = new AdaptiveMasterDetailHost(
             CompactNewsShell,
             CompactNewsFeedBackground,
@@ -40,7 +41,6 @@ public sealed partial class NewsView : UserControl
         if (_observedViewModel is not null)
             _observedViewModel.PropertyChanged += OnViewModelPropertyChanged;
 
-        _usesWideNewsLayout = null;
         UpdateNewsLayout(Bounds.Width);
     }
 
@@ -54,7 +54,10 @@ public sealed partial class NewsView : UserControl
         {
             _layoutHost.RememberDetail();
             if (_layoutHost.IsCompact)
+            {
                 _layoutHost.OpenDetail();
+                viewModel.CompactPageTransition = _layoutHost.DetailTransition;
+            }
         }
 
         if (e.PropertyName == nameof(NewsViewModel.IsCompactNewsArticleClosing) &&
@@ -62,51 +65,26 @@ public sealed partial class NewsView : UserControl
             _layoutHost.IsCompact)
         {
             _layoutHost.TryCloseDetail();
+            viewModel.CompactPageTransition = _layoutHost.DetailTransition;
         }
 
         if (e.PropertyName != nameof(NewsViewModel.SelectedNewsArticle) ||
-            viewModel.SelectedNewsArticle is null)
+            viewModel.SelectedNewsArticle is null || !viewModel.IsWideNewsLayout)
         {
             return;
         }
-
-        var wideArticleHost = FindVisualByName<ContentControl>("WideArticleHost");
-        var compactArticleHost = FindVisualByName<ContentControl>("CompactArticleHost");
-        if (wideArticleHost is null || compactArticleHost is null)
-            return;
 
         var transitionVersion = ++_wideArticleTransitionVersion;
-        var transitions = wideArticleHost.Transitions;
-        if (viewModel.IsWideNewsLayout)
-        {
-            wideArticleHost.Transitions = null;
-            wideArticleHost.Opacity = 0;
-        }
+        WideArticleHost.Transitions = null;
+        WideArticleHost.Opacity = 0;
 
         Dispatcher.UIThread.Post(() =>
         {
             if (transitionVersion != _wideArticleTransitionVersion)
                 return;
 
-            foreach (var scrollViewer in compactArticleHost
-                         .GetVisualDescendants()
-                         .OfType<ScrollViewer>())
-            {
-                scrollViewer.ScrollToHome();
-            }
-
-            foreach (var scrollViewer in wideArticleHost
-                         .GetVisualDescendants()
-                         .OfType<ScrollViewer>())
-            {
-                scrollViewer.ScrollToHome();
-            }
-
-            if (viewModel.IsWideNewsLayout)
-            {
-                wideArticleHost.Transitions = transitions;
-                wideArticleHost.Opacity = 1;
-            }
+            WideArticleHost.Transitions = _wideArticleTransitions;
+            WideArticleHost.Opacity = 1;
         }, DispatcherPriority.Background);
     }
 
@@ -115,31 +93,26 @@ public sealed partial class NewsView : UserControl
         UpdateNewsLayout(e.NewSize.Width);
     }
 
+    private void OnArticleBlockPrepared(object? sender, ContainerPreparedEventArgs e)
+    {
+        if (DataContext is NewsViewModel viewModel && e.Container.DataContext is NewsArticleBlockViewModel block)
+            viewModel.RequestArticleBlockImages(block);
+    }
+
     private void UpdateNewsLayout(double width)
     {
         if (width <= 0 || DataContext is not NewsViewModel viewModel)
             return;
 
         _layoutHost.Update(width, hasMaster: true);
-        var useWideLayout = !_layoutHost.IsCompact;
-        viewModel.IsWideNewsLayout = useWideLayout;
+        viewModel.IsWideNewsLayout = !_layoutHost.IsCompact;
         if (viewModel.SelectedNewsItem is not null &&
             _layoutHost.IsCompact &&
+            !viewModel.IsCompactNewsArticleClosing &&
             !_layoutHost.IsDetailOpen)
         {
             _layoutHost.OpenDetail();
         }
-
-        if (_usesWideNewsLayout == useWideLayout)
-            return;
-
-        _usesWideNewsLayout = useWideLayout;
-        var compactNewsShell = FindVisualByName<Grid>("CompactNewsShell");
-        var wideNewsShell = FindVisualByName<Grid>("WideNewsShell");
-        if (compactNewsShell is not null)
-            compactNewsShell.IsVisible = !useWideLayout;
-        if (wideNewsShell is not null)
-            wideNewsShell.IsVisible = useWideLayout;
     }
 
     private async void OnCompactNewsBackClicked(object? sender, RoutedEventArgs e)
@@ -147,13 +120,6 @@ public sealed partial class NewsView : UserControl
         if (DataContext is not NewsViewModel viewModel)
             return;
 
-        _layoutHost.TryCloseDetail();
         await viewModel.CloseNewsArticleCommand.ExecuteAsync(null);
     }
-
-    private T? FindVisualByName<T>(string name)
-        where T : Control
-        => this.GetVisualDescendants()
-            .OfType<T>()
-            .FirstOrDefault(control => string.Equals(control.Name, name, StringComparison.Ordinal));
 }

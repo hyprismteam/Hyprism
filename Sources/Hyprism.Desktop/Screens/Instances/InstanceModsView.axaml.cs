@@ -300,6 +300,12 @@ public sealed partial class InstanceModsView : UserControl
         viewModel.SelectModCatalogPreviewCommand.Execute(item);
     }
 
+    private void OnModCatalogContainerPrepared(object? sender, ContainerPreparedEventArgs args)
+    {
+        if (DataContext is InstancesViewModel viewModel && args.Container.DataContext is ModCatalogItemViewModel item)
+            viewModel.RequestCatalogModImages(item);
+    }
+
     private void OnModCatalogScrollChanged(object? sender, ScrollChangedEventArgs args)
     {
         if (args.OffsetDelta.Y >= 0 && args.Source is ScrollViewer scrollViewer)

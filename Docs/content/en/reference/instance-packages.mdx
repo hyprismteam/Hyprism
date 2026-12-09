@@ -42,7 +42,9 @@ Cancellation during ZIP extraction removes the temporary extraction directory be
 
 ## Full PWR imports
 
-`IInstanceRepository.ImportFromPwrAsync` uses the registered `IButlerClient` to apply a full PWR build to an empty staging directory under `Instances/.import/<id>` on the instance filesystem. Butler is installed automatically when needed. The filename parser reads the numeric build from names such as `v72-linux-amd64`, `0_to_72`, or `72`; an unknown or nonpositive build is rejected before Butler runs. Differential filenames such as `71_to_72.pwr` and `v71~72-linux-amd64.pwr` are also rejected.
+`IInstanceRepository.ImportFromPwrAsync` uses the registered `IButlerClient` to apply a full PWR build to an empty staging directory under `Instances/.import/<id>` on the instance filesystem. The filename parser reads the numeric build from names such as `v72-linux-amd64`, `0_to_72`, or `72`. An unknown or nonpositive build and differential filenames such as `71_to_72.pwr` and `v71~72-linux-amd64.pwr` are rejected before Butler runs.
+
+Set `HYPRISM_BUTLER_PATH` in the launcher environment to use an existing Butler executable. When this variable is unset, Hyprism uses its managed copy and downloads Butler as needed. The Nix package sets this variable to its packaged Butler by default. See [Nix packaging](/development/packaging#nix).
 
 After Butler succeeds, the importer requires the current platform's game client, writes fresh `Meta.json` with a new ID, the `release` branch, and matching `Version` and `InstalledVersion`, then moves the directory into place and refreshes the instance registry. Incomplete imports stay outside the registry, and failure or cancellation removes their staging directory. Existing instances and the source PWR file are preserved. PWR imports do not require a configured game download source.
 

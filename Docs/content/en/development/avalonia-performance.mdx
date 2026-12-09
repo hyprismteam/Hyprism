@@ -26,6 +26,8 @@ Constrain long lists in a `Grid` and use a virtualizing panel. A `StackPanel` on
 
 This layout fragment assumes a view model exposing `Items`. Use `ItemsControl` for small bounded groups, batch collection replacements, and avoid per-item dispatcher posts
 
+The article body uses an `ItemsControl` with a `VirtualizingStackPanel` inside the reader's scroll viewport. Publish the parsed blocks together so the panel can realize the visible region and nearby blocks as needed. Build each row’s text during measure so the first frame after a scroll already has the correct content and height. Mod discovery also uses a virtualizing panel and reads the installed mod manifest and game version outside the dispatcher.
+
 Hidden content should use `IsVisible="False"` when it must leave layout and hit testing. Transparent content can still participate in both
 
 ## Startup and background work
@@ -38,6 +40,8 @@ Prepare network data and expensive transformations off the dispatcher. Coalesce 
 
 Reuse shared controls and `MotionDurations`. Custom continuous animation uses `TopLevel.RequestAnimationFrame`, stops when hidden or detached, and follows elapsed time rather than assuming a fixed refresh rate
 
+Compact page navigation and the transitions into instance sections and wizards animate the page’s translation on the Avalonia render thread. Keep the scroll viewport in place during the slide and apply the final layout offset when it finishes. A reverse navigation retargets the current movement.
+
 Desktop caps the Skia GPU resource cache at 256 MiB and uses sustained-low-latency garbage collection. The launcher does not force a discrete graphics adapter and leaves adapter selection to the system. These launcher-rendering choices are separate from the user's game GPU selection
 
 To compare a Windows composition backend in PowerShell:
@@ -47,7 +51,7 @@ $env:HYPRISM_WIN32_COMPOSITION = 'winui'
 dotnet run --project Sources/Hyprism.Desktop/Hyprism.Desktop.csproj
 ```
 
-Supported values are `dxgi` (default), `winui`, and `dcomp`. Remove the variable after diagnosis
+Supported values are `winui` (default), `dxgi`, and `dcomp`. Remove the variable after diagnosis.
 
 ```powershell
 Remove-Item Env:HYPRISM_WIN32_COMPOSITION
@@ -66,4 +70,4 @@ Run the existing Desktop suite:
 dotnet test Tests/Hyprism.Desktop.Tests/Hyprism.Desktop.Tests.csproj
 ```
 
-`AvaloniaPerformanceTests` checks initial visual count, deferred realization, virtualization, and batched collection notifications. Render tests wait for observable final state instead of relying on an assumed animation duration
+`AvaloniaPerformanceTests` checks initial visual count, deferred realization, virtualization, and batched collection notifications. Its article and mod discovery cases check the initial viewport, image loading after scrolling, and background reads for installed mods. Render tests wait for observable state instead of relying on an assumed animation duration.

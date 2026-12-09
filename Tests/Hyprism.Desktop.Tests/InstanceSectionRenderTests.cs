@@ -556,8 +556,9 @@ public sealed class InstanceSectionRenderTests
         {
             await WaitUntilAsync(() => returningHub.Opacity > 0.05);
             Assert.InRange(returningHub.Opacity, 0.05, 1);
-            Assert.InRange(Assert.IsType<TranslateTransform>(returningHub.RenderTransform).X, -28, -0.01);
+            Assert.True(HorizontalPageSlide.For(returningHub).IsMoving);
             await WaitUntilAsync(() => returningHub.Opacity >= 0.99 &&
+                !HorizontalPageSlide.For(returningHub).IsMoving &&
                 Math.Abs(Assert.IsType<TranslateTransform>(returningHub.RenderTransform).X) < 0.1);
         }
         if (compactInstallation)

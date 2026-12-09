@@ -103,13 +103,11 @@ public sealed class MirrorSettingsViewModelTests
         Assert.Equal(1, wizard.Opacity);
         Assert.Equal(1, overview.Opacity);
         Assert.Equal(0, overviewTranslation.X);
-        await AvaloniaTestWait.PropertyAsync(
-            wizardTranslation,
-            TranslateTransform.XProperty,
-            () => wizardTranslation.IsAnimating(TranslateTransform.XProperty),
+        await AvaloniaTestWait.UntilAsync(
+            () => HorizontalPageSlide.For(wizard).IsMoving,
             "compact download source wizard opening slide to start");
         await AvaloniaTestWait.UntilAsync(
-            () => Math.Abs(wizardTranslation.X) <= 0.01,
+            () => !HorizontalPageSlide.For(wizard).IsMoving && Math.Abs(wizardTranslation.X) <= 0.01,
             "compact download source wizard opening slide to finish");
         window.Close();
     }

@@ -285,6 +285,7 @@ SPDX-License-Identifier: GPL-3.0-only
                              ItemsSource="{Binding ModCatalogItems}"
                              Classes="instanceVirtualizedList"
                              Margin="10,10,10,0"
+                             ContainerPrepared="OnModCatalogContainerPrepared"
                              ScrollViewer.ScrollChanged="OnModCatalogScrollChanged">
                       <ListBox.Transitions>
                         <Transitions>

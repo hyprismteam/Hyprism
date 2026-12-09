@@ -36,7 +36,8 @@ internal static class MainWindowViewModelFactory
         bool emptyInstances = false,
         string? instancePath = null,
         IModManager? modManager = null,
-        IHytaleAuthenticator? authenticator = null)
+        IHytaleAuthenticator? authenticator = null,
+        RemoteImageCache? remoteImageCache = null)
     {
         var progress = new Mock<IProgressReporter>();
         var instances = new Mock<IInstanceRepository>();
@@ -257,6 +258,7 @@ internal static class MainWindowViewModelFactory
             mirrorCatalog: mirrorCatalog,
             versionCatalog: versionCatalog,
             modManager: modManager,
+            remoteImageCache: remoteImageCache,
             gpuProvider: gpuProvider.Object,
             authenticator: authenticator);
     }

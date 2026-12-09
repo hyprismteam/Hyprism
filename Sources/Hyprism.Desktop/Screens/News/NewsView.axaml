@@ -225,10 +225,17 @@ SPDX-License-Identifier: GPL-3.0-only
               </StackPanel>
 
               <StackPanel Classes="articleBody"
-                          Classes.preparing="{Binding IsNewsArticleBodySkeletonVisible}"
+                          Classes.preparing="{Binding !IsNewsArticleBodyVisible}"
                           Classes.revealed="{Binding IsNewsArticleBodyVisible}">
                 <ItemsControl ItemsSource="{Binding SelectedNewsArticle.RenderedBlocks}"
-                              ItemTemplate="{StaticResource NewsArticleBlockTemplate}" />
+                              ItemTemplate="{StaticResource NewsArticleBlockTemplate}"
+                              ContainerPrepared="OnArticleBlockPrepared">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                      <VirtualizingStackPanel CacheLength="1" />
+                    </ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                </ItemsControl>
               </StackPanel>
             </Grid>
           </StackPanel>
@@ -278,7 +285,7 @@ SPDX-License-Identifier: GPL-3.0-only
             </Grid>
 
             <Grid x:Name="WideNewsShell"
-                  IsVisible="False"
+                  IsVisible="{Binding IsWideNewsLayout}"
                   ColumnDefinitions="420,*">
               <Border x:Name="WideNewsFeedBackground"
                       Background="{DynamicResource NavigationPaneBrush}">

@@ -9,8 +9,6 @@ using Avalonia.Controls.Documents;
 using Avalonia.Data;
 using Avalonia.Input;
 using Avalonia.Media;
-using Avalonia.Threading;
-using Hyprism.Desktop.Platform;
 
 namespace Hyprism.Desktop.Screens.News;
 
@@ -25,14 +23,13 @@ public sealed class NewsRichTextBlock : TextBlock
     private LinkInline? _hoveredLink;
     private LinkInline? _pressedLink;
     private int _textPosition;
-    private bool _rebuildScheduled;
-    private int _rebuildGeneration;
+    private bool _needsRebuild = true;
     private Color LinkColor => ThemeColor("ArticleLinkBrush", Color.Parse("#8AB8EF"));
     private Color LinkHoverColor => ThemeColor("ArticleLinkHoverBrush", Color.Parse("#B2D0F5"));
 
     public NewsRichTextBlock()
     {
-        ActualThemeVariantChanged += (_, _) => ScheduleRebuild();
+        ActualThemeVariantChanged += (_, _) => RefreshThemeColors();
     }
 
     public static readonly StyledProperty<IReadOnlyList<NewsContentNode>?> NodesProperty =
@@ -47,9 +44,8 @@ public sealed class NewsRichTextBlock : TextBlock
 
     static NewsRichTextBlock()
     {
-        NodesProperty.Changed.AddClassHandler<NewsRichTextBlock>((control, _) => control.ScheduleRebuild());
-        InlineImagesProperty.Changed.AddClassHandler<NewsRichTextBlock>((control, _) => control.ScheduleRebuild());
-        LinkCommandProperty.Changed.AddClassHandler<NewsRichTextBlock>((control, _) => control.ScheduleRebuild());
+        NodesProperty.Changed.AddClassHandler<NewsRichTextBlock>((control, _) => control.InvalidateContent());
+        InlineImagesProperty.Changed.AddClassHandler<NewsRichTextBlock>((control, _) => control.InvalidateContent());
     }
 
     public IReadOnlyList<NewsContentNode>? Nodes
@@ -70,37 +66,37 @@ public sealed class NewsRichTextBlock : TextBlock
         set => SetValue(LinkCommandProperty, value);
     }
 
-    private void ScheduleRebuild()
+    private void InvalidateContent()
     {
-        if (_rebuildScheduled)
-            return;
-
-        _rebuildScheduled = true;
-        var generation = _rebuildGeneration;
-        Dispatcher.UIThread.Post(() =>
-        {
-            if (generation != _rebuildGeneration)
-                return;
-
-            _rebuildScheduled = false;
-            Rebuild();
-        }, DispatcherPriority.Background);
+        _needsRebuild = true;
+        InvalidateMeasure();
     }
 
-    internal void RefreshThemeColors() => ScheduleRebuild();
+    internal void RefreshThemeColors() => InvalidateContent();
 
-    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    protected override Size MeasureOverride(Size availableSize)
     {
-        _rebuildGeneration++;
-        _rebuildScheduled = false;
-        base.OnDetachedFromVisualTree(e);
+        if (_needsRebuild)
+        {
+            _needsRebuild = false;
+            Rebuild();
+        }
+        return base.MeasureOverride(availableSize);
     }
 
     private void Rebuild()
     {
         SetHoveredLink(null);
+        _pressedLink = null;
         _links.Clear();
         _textPosition = 0;
+        if (Nodes is [{ Kind: "text", Text: { } text }])
+        {
+            Text = text;
+            return;
+        }
+
+        Text = null;
         var inlines = new InlineCollection();
         if (Nodes is not null)
         {

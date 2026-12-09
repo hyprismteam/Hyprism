@@ -18,7 +18,6 @@ namespace Hyprism.Desktop.Screens.News;
 
 public sealed class NewsArticleViewModel : ObservableObject, IDisposable
 {
-    private const int RenderBatchSize = 4;
     private static readonly ConcurrentDictionary<string, Lazy<Task<string?>>> YouTubeTitleCache =
         new(StringComparer.OrdinalIgnoreCase);
     private static readonly SemaphoreSlim YouTubeMetadataGate = new(4, 4);
@@ -141,34 +140,13 @@ public sealed class NewsArticleViewModel : ObservableObject, IDisposable
         CancellationToken cancellationToken,
         Func<Task>? contentReady = null)
     {
-        await Dispatcher.UIThread.InvokeAsync(() => _renderedBlocks.Clear());
-        if (Blocks.Count == 0)
-        {
-            if (contentReady is not null)
-                await contentReady().ConfigureAwait(false);
-            return;
-        }
-
-        for (var offset = 0; offset < Blocks.Count; offset += RenderBatchSize)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var batch = Blocks.Skip(offset).Take(RenderBatchSize).ToArray();
-            await Dispatcher.UIThread.InvokeAsync(
-                () => _renderedBlocks.AddRange(batch),
-                DispatcherPriority.Background,
-                cancellationToken);
-
-            if (offset + RenderBatchSize < Blocks.Count)
-                await Task.Delay(16, cancellationToken).ConfigureAwait(false);
-        }
-
-        // Wait behind the rich-text jobs queued by the final group before the
-        // document becomes interactive and exposes its stable scroll extent
         await Dispatcher.UIThread.InvokeAsync(
-            static () => { },
+            () => _renderedBlocks.ReplaceRange(Blocks),
             DispatcherPriority.Background,
             cancellationToken);
 
+        // Give input and the first viewport layout a turn before starting the crossfade.
+        await Dispatcher.UIThread.InvokeAsync(static () => { }, DispatcherPriority.Background, cancellationToken);
         if (contentReady is not null)
             await contentReady().ConfigureAwait(false);
     }
@@ -188,35 +166,6 @@ public sealed class NewsArticleViewModel : ObservableObject, IDisposable
                 .Where(value => !string.IsNullOrWhiteSpace(value)));
         foreach (var block in Blocks)
             block.RefreshCulture(_localizer);
-    }
-
-    public async Task LoadImagesAsync(
-        HttpClient httpClient,
-        CancellationToken cancellationToken,
-        RemoteImageCache? imageCache = null)
-    {
-        using var concurrencyGate = new SemaphoreSlim(1, 1);
-        try
-        {
-            await Task.WhenAll(Blocks.Select(async block =>
-            {
-                if (!block.HasRemoteImages)
-                    return;
-
-                await concurrencyGate.WaitAsync(cancellationToken);
-                try
-                {
-                    await block.LoadImageAsync(httpClient, cancellationToken, imageCache);
-                }
-                finally
-                {
-                    concurrencyGate.Release();
-                }
-            }));
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-        }
     }
 
     private Task OpenOriginalAsync()
@@ -618,9 +567,13 @@ public sealed partial class NewsArticleBlockViewModel : ObservableObject, IDispo
             return;
         }
 
-        await Dispatcher.UIThread.InvokeAsync(
-            () => Image = bitmap,
-            DispatcherPriority.Background);
+        await Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            if (cancellationToken.IsCancellationRequested)
+                bitmap.Dispose();
+            else
+                Image = bitmap;
+        }, DispatcherPriority.Background);
     }
 
     partial void OnImageChanging(Bitmap? oldValue, Bitmap? newValue)
@@ -688,9 +641,13 @@ public sealed partial class NewsInlineImageViewModel : ObservableObject, IDispos
             return;
         }
 
-        await Dispatcher.UIThread.InvokeAsync(
-            () => Image = bitmap,
-            DispatcherPriority.Background);
+        await Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            if (cancellationToken.IsCancellationRequested)
+                bitmap.Dispose();
+            else
+                Image = bitmap;
+        }, DispatcherPriority.Background);
     }
 
     partial void OnImageChanging(Bitmap? oldValue, Bitmap? newValue)

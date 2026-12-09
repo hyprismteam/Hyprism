@@ -689,10 +689,9 @@ public sealed class MainWindowRenderTests
             () => view.Classes.Contains("compact") &&
                   view.FindControl<Border>("CompactProfilesToolbar")!.IsEffectivelyVisible,
             "compact profiles detail to open");
-        var compactProfileTranslation = Assert.IsType<TranslateTransform>(
-            view.FindControl<Grid>("ProfileMain")!.RenderTransform);
+        var compactProfileTranslation = Assert.IsType<TranslateTransform>(profileMain.RenderTransform);
         await WaitForConditionAsync(
-            () => Math.Abs(compactProfileTranslation.X) < 0.01,
+            () => !HorizontalPageSlide.For(profileMain).IsMoving && Math.Abs(compactProfileTranslation.X) < 0.01,
             "compact profile detail to finish opening");
         Dispatcher.UIThread.RunJobs();
         Assert.Contains("compact", view.Classes);
@@ -781,7 +780,7 @@ public sealed class MainWindowRenderTests
         Assert.True(wizard.IsVisible);
         Assert.False(view.FindControl<Grid>("ProfileOverview")!.IsVisible);
         await WaitForConditionAsync(
-            () => Math.Abs(compactProfileTranslation.X) < 0.01 && wizard.IsEffectivelyVisible,
+            () => !HorizontalPageSlide.For(profileMain).IsMoving && Math.Abs(compactProfileTranslation.X) < 0.01 && wizard.IsEffectivelyVisible,
             "compact profile creator to open");
         Dispatcher.UIThread.RunJobs();
         Assert.True(viewModel.IsCreationVisible);
@@ -1168,7 +1167,8 @@ public sealed class MainWindowRenderTests
             },
             Mock.Of<IExternalUriLauncher>());
 
-        await article.LoadImagesAsync(client, CancellationToken.None);
+        foreach (var block in article.Blocks)
+            await block.LoadImageAsync(client, TestContext.Current.CancellationToken);
 
         Assert.True(article.Blocks[0].HasImage);
         Assert.NotNull(Assert.Single(article.Blocks[1].InlineImages).Image);
@@ -1181,7 +1181,7 @@ public sealed class MainWindowRenderTests
     }
 
     [AvaloniaFact]
-    public async Task ArticleRenderingYieldsToInputBeforeRevealingStableContent()
+    public async Task ArticlePublishesBlocksOnceAndYieldsToInputBeforeRevealingContent()
     {
         using var article = new NewsArticleViewModel(
             new NewsArticleResponse
@@ -1205,35 +1205,23 @@ public sealed class MainWindowRenderTests
             },
             Mock.Of<IExternalUriLauncher>());
         var changes = new List<NotifyCollectionChangedEventArgs>();
-        var blocksWhenInputRan = -1;
+        var inputRan = false;
         article.RenderedBlocks.CollectionChanged += (_, args) =>
         {
             changes.Add(args);
-            if (args.Action == NotifyCollectionChangedAction.Add && blocksWhenInputRan < 0)
-            {
-                Dispatcher.UIThread.Post(
-                    () => blocksWhenInputRan = article.RenderedBlocks.Count,
-                    DispatcherPriority.Input);
-            }
+            Dispatcher.UIThread.Post(() => inputRan = true, DispatcherPriority.Input);
         };
-        var blocksWhenRevealed = -1;
 
         await article.PrepareForDisplayAsync(
-            CancellationToken.None,
+            TestContext.Current.CancellationToken,
             () =>
             {
-                blocksWhenRevealed = article.RenderedBlocks.Count;
+                Assert.True(inputRan);
+                Assert.Equal(article.Blocks, article.RenderedBlocks);
                 return Task.CompletedTask;
             });
 
-        Assert.Equal(article.Blocks.Count, article.RenderedBlocks.Count);
-        var additions = changes
-            .Where(change => change.Action == NotifyCollectionChangedAction.Add)
-            .ToArray();
-        Assert.Equal([4, 4, 4, 4, 4, 4, 1], additions
-            .Select(change => change.NewItems!.Count));
-        Assert.Equal(4, blocksWhenInputRan);
-        Assert.Equal(25, blocksWhenRevealed);
+        Assert.Equal(NotifyCollectionChangedAction.Reset, Assert.Single(changes).Action);
     }
 
     [AvaloniaTheory]
@@ -1343,12 +1331,12 @@ public sealed class MainWindowRenderTests
         }
 
         var expectedPrimaryActionWidth = compact ? 170 : 150;
-        var instancesContentTranslation = Assert.IsType<TranslateTransform>(
-            instancesView.FindControl<Grid>("InstancesContent")!.RenderTransform);
+        var instancesContent = instancesView.FindControl<Grid>("InstancesContent")!;
+        var instancesContentTranslation = Assert.IsType<TranslateTransform>(instancesContent.RenderTransform);
         await WaitForConditionAsync(
             () => primaryAction.IsEffectivelyVisible &&
                   Math.Abs(primaryAction.Bounds.Width - expectedPrimaryActionWidth) <= 0.5 &&
-                  Math.Abs(instancesContentTranslation.X) <= 0.01,
+                  Math.Abs(instancesContentTranslation.X) <= 0.01 && !HorizontalPageSlide.For(instancesContent).IsMoving,
             "managed instance action layout to settle");
 
         var initialActionPoint = primaryAction.TranslatePoint(
@@ -1714,7 +1702,7 @@ public sealed class MainWindowRenderTests
             InlineImages = [media],
             Nodes = [node]
         };
-        Dispatcher.UIThread.RunJobs();
+        control.Measure(new Size(820, double.PositiveInfinity));
 
         var inline = Assert.IsType<InlineUIContainer>(Assert.Single(control.Inlines!));
         var image = Assert.IsType<Image>(inline.Child);
@@ -1894,7 +1882,7 @@ public sealed class MainWindowRenderTests
         ]));
         var item = Assert.Single(block.ListItems);
         var control = new NewsRichTextBlock { Nodes = item.Nodes };
-        Dispatcher.UIThread.RunJobs();
+        control.Measure(new Size(820, double.PositiveInfinity));
 
         Assert.NotNull(control.Inlines);
         Assert.Equal("Compact patch note.", Assert.IsType<Run>(Assert.Single(control.Inlines!)).Text);
@@ -1928,7 +1916,7 @@ public sealed class MainWindowRenderTests
                 }
             ]
         };
-        Dispatcher.UIThread.RunJobs();
+        control.Measure(new Size(820, double.PositiveInfinity));
 
         var plainText = Assert.IsType<Run>(control.Inlines![0]);
         var link = Assert.IsType<Run>(control.Inlines[1]);
@@ -2122,7 +2110,6 @@ public sealed class MainWindowRenderTests
         Dispatcher.UIThread.RunJobs();
 
         Assert.True(viewModel.IsNewsArticleBodyPreparing);
-        Assert.False(viewModel.IsNewsArticleBodyVisible);
         var bodySkeleton = articleHost.GetVisualDescendants()
             .OfType<StackPanel>()
             .Single(panel => panel.Name == "ArticleBodySkeleton");
@@ -2145,12 +2132,12 @@ public sealed class MainWindowRenderTests
         Dispatcher.UIThread.RunJobs();
         Assert.True(viewModel.IsNewsArticleBodySkeletonVisible);
         Assert.True(viewModel.IsNewsArticleBodySkeletonFadingOut);
-        Assert.False(viewModel.IsNewsArticleBodyVisible);
+        Assert.True(viewModel.IsNewsArticleBodyVisible);
 
         await bodySkeletonHidden.Task.WaitAsync(TimeSpan.FromSeconds(2));
         Dispatcher.UIThread.RunJobs();
         Assert.False(viewModel.IsNewsArticleBodySkeletonVisible);
-        Assert.False(viewModel.IsNewsArticleBodyVisible);
+        Assert.True(viewModel.IsNewsArticleBodyVisible);
 
         await openTask;
         Dispatcher.UIThread.RunJobs();
@@ -3378,7 +3365,7 @@ public sealed class MainWindowRenderTests
             var instanceCreatorOpened = WaitForAvaloniaPropertyAsync(
                 instanceContentTranslation,
                 TranslateTransform.XProperty,
-                () => instanceContentTranslation.X == 0,
+                () => instanceContentTranslation.X == 0 && !HorizontalPageSlide.For(instancesContent).IsMoving,
                 "compact instance creator to finish opening");
             addInstanceRow.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             var instanceCreatorScreen = instancesView.FindControl<Border>("InstanceCreatorScreen");
@@ -3413,7 +3400,7 @@ public sealed class MainWindowRenderTests
             var instanceContentOpened = WaitForAvaloniaPropertyAsync(
                 instanceContentTranslation,
                 TranslateTransform.XProperty,
-                () => instanceContentTranslation.X == 0,
+                () => instanceContentTranslation.X == 0 && !HorizontalPageSlide.For(instancesContent).IsMoving,
                 "compact instance content to finish opening");
             instanceButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await instanceContentOpened;
@@ -3805,7 +3792,7 @@ public sealed class MainWindowRenderTests
         Assert.Contains("revealed", articleBody.Classes);
         Assert.NotNull(articleBody.Transitions);
         Assert.InRange(articleBody.Opacity, 0.99, 1);
-        Assert.Empty(articleBody.GetVisualDescendants().OfType<VirtualizingStackPanel>());
+        Assert.Single(articleBody.GetVisualDescendants().OfType<VirtualizingStackPanel>());
         Assert.InRange(
             articleBody.GetVisualDescendants().OfType<NewsRichTextBlock>().Count(),
             6,
@@ -3936,9 +3923,7 @@ public sealed class MainWindowRenderTests
             .Single(control => control.IsEffectivelyVisible &&
                                control.Classes.Contains("articleHeading"));
         Assert.True(double.IsNaN(contentHeading.LineHeight));
-        Assert.Contains(
-            contentHeading.Inlines!.OfType<Run>(),
-            run => run.Text == "Creative Gameplay Quality");
+        Assert.Equal("Creative Gameplay Quality", contentHeading.Text ?? contentHeading.Inlines?.Text);
         var inlineCode = activeArticleHost.GetVisualDescendants()
             .OfType<Border>()
             .First(border =>
@@ -4028,23 +4013,20 @@ public sealed class MainWindowRenderTests
         }
         Assert.DoesNotContain(
             activeArticleHost.GetVisualDescendants().OfType<NewsRichTextBlock>(),
-            control => control.Inlines?.OfType<Run>().Any(run =>
-                           run.Text == "Hidden implementation notes.") == true);
+            control => (control.Text ?? control.Inlines?.Text) == "Hidden implementation notes.");
         detailsButton.Command!.Execute(detailsButton.CommandParameter);
         Dispatcher.UIThread.RunJobs();
         Assert.True(detailsBlock.IsDetailsExpanded);
         Assert.Contains(
             activeArticleHost.GetVisualDescendants().OfType<NewsRichTextBlock>(),
             control => control.IsEffectivelyVisible &&
-                       control.Inlines?.OfType<Run>().Any(run =>
-                           run.Text == "Hidden implementation notes.") == true);
+                       (control.Text ?? control.Inlines?.Text) == "Hidden implementation notes.");
 
         var quote = activeArticleHost.GetVisualDescendants()
             .OfType<Border>()
             .Single(border => border.Classes.Contains("articleQuote") && border.IsVisible);
         var quoteText = quote.GetVisualDescendants().OfType<NewsRichTextBlock>().Single();
-        Assert.NotNull(quoteText.Inlines);
-        Assert.IsNotType<LineBreak>(quoteText.Inlines!.Last());
+        Assert.Equal("Every world tells a story.", quoteText.Text ?? quoteText.Inlines?.Text);
         var articleText = activeArticleHost.GetVisualDescendants()
             .OfType<NewsRichTextBlock>()
             .Single(control => control.IsEffectivelyVisible &&
@@ -4073,8 +4055,7 @@ public sealed class MainWindowRenderTests
         var parentListText = activeArticleHost.GetVisualDescendants()
             .OfType<NewsRichTextBlock>()
             .Single(control => control.IsEffectivelyVisible &&
-                control.Inlines?.OfType<Run>().Any(run =>
-                    run.Text == "Customize items further") == true);
+                (control.Text ?? control.Inlines?.Text) == "Customize items further");
         var parentListPoint = parentListText.TranslatePoint(default, activeArticleHost);
         var nestedListPoint = linkedListText.TranslatePoint(default, activeArticleHost);
         Assert.NotNull(parentListPoint);
@@ -4226,11 +4207,9 @@ public sealed class MainWindowRenderTests
             };
             viewModel.PropertyChanged += readerVisibilityObserver;
             var switchTask = nextNewsItem.OpenCommand.ExecuteAsync(null);
-            Dispatcher.UIThread.RunJobs();
 
             Assert.True(viewModel.IsNewsArticleVisible);
             Assert.True(viewModel.IsNewsArticleBodySkeletonVisible);
-            Assert.False(viewModel.IsNewsArticleBodyVisible);
             Assert.Equal(nextNewsItem.Title, viewModel.NewsArticleDisplayTitle);
             Assert.NotNull(viewModel.SelectedNewsArticle);
             Assert.True(activeArticleHost.GetVisualDescendants()
@@ -4837,7 +4816,7 @@ public sealed class MainWindowRenderTests
             window.MouseDown(categoryPoint!.Value, MouseButton.Left);
             window.MouseUp(categoryPoint.Value, MouseButton.Left);
             await WaitForConditionAsync(
-                () => settingsMain.IsHitTestVisible &&
+                () => settingsMain.IsHitTestVisible && !HorizontalPageSlide.For(settingsMain).IsMoving &&
                       Math.Abs(settingsMainTranslation.X) < 0.01 &&
                       compactSettingsTitle!.IsEffectivelyVisible,
                 "compact settings content to open");
@@ -4866,7 +4845,8 @@ public sealed class MainWindowRenderTests
             window.MouseDown(categoryPoint.Value, MouseButton.Left);
             window.MouseUp(categoryPoint.Value, MouseButton.Left);
             await WaitForConditionAsync(
-                () => settingsMain.IsHitTestVisible && Math.Abs(settingsMainTranslation.X) < 0.01,
+                () => settingsMain.IsHitTestVisible && !HorizontalPageSlide.For(settingsMain).IsMoving &&
+                      Math.Abs(settingsMainTranslation.X) < 0.01,
                 "compact settings content to reopen");
             Dispatcher.UIThread.RunJobs();
             Assert.True(settingsMain.IsHitTestVisible);
@@ -5108,7 +5088,8 @@ public sealed class MainWindowRenderTests
             aboutCategoryButton.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
             var compactAboutTranslation = Assert.IsType<TranslateTransform>(settingsMain.RenderTransform);
             await WaitForConditionAsync(
-                () => settingsMain.IsHitTestVisible && Math.Abs(compactAboutTranslation.X) < 0.01,
+                () => settingsMain.IsHitTestVisible && !HorizontalPageSlide.For(settingsMain).IsMoving &&
+                      Math.Abs(compactAboutTranslation.X) < 0.01,
                 "compact About settings content to open");
             settingsScroll.ScrollToHome();
             Dispatcher.UIThread.RunJobs();

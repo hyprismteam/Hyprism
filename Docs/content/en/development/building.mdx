@@ -20,6 +20,10 @@ dotnet build Hyprism.slnx
 
 The solution builds Core, Desktop, Local Node, and their test projects
 
+### Avalonia packages
+
+When upgrading Avalonia, keep `Avalonia`, `Avalonia.Desktop`, `Avalonia.Skia`, and `Avalonia.Headless.XUnit` on the same version. `Avalonia.Labs.Lottie` is released separately. Check that the restored `SkiaSharp` and `SkiaSharp.Skottie` versions match.
+
 ### Desktop resources
 
 Avalonia automatically includes `.axaml` and `.paml` files as `AvaloniaXaml` items. The Desktop project's `Assets/**` resource glob excludes these items so each resource is embedded once. Keep this exclusion when changing the asset layout.
