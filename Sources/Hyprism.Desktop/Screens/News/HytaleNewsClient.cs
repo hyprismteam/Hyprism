@@ -642,6 +642,15 @@ public sealed class HytaleNewsClient : IHytaleNewsClient
         return result;
     }
 
+    private static double? ReadImageAspectRatio(IElement element)
+    {
+        if (int.TryParse(element.GetAttribute("width"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var width) &&
+            int.TryParse(element.GetAttribute("height"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var height) &&
+            width > 0 && height > 0)
+            return (double)width / height;
+        return null;
+    }
+
     private static NewsContentNode? ConvertContentNode(
         INode node,
         Uri baseUri,
@@ -679,6 +688,7 @@ public sealed class HytaleNewsClient : IHytaleNewsClient
                 {
                     Kind = isEmote ? "inline-image" : "image",
                     ImageUrl = imageUrl,
+                    ImageAspectRatio = ReadImageAspectRatio(element),
                     AltText = NormalizeWhitespace(element.GetAttribute("alt") ?? "", false),
                     ImagePresentation = element.ClassList.Contains("emote-sticker")
                         ? "sticker"

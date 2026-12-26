@@ -332,6 +332,7 @@ SPDX-License-Identifier: GPL-3.0-only
                          Path="{DynamicResource StartupAnimationPath}"
                          AutoPlay="True"
                          RepeatCount="-1"
+                         CacheMode="BitmapCache"
                          OpacityMask="{DynamicResource AccentBrush}"
                          Stretch="Uniform" />
         </Grid>

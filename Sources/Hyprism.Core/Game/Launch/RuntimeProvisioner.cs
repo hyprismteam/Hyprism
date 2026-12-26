@@ -488,7 +488,7 @@ public partial class RuntimeProvisioner : IRuntimeProvisioner
         return false;
     }
 
-    private const string WrapperVersion = "v4";
+    private const string WrapperVersion = "v5";
 
     private static async Task EnsureJavaWrapperAsync(
         string javaBin,
@@ -557,7 +557,7 @@ public partial class RuntimeProvisioner : IRuntimeProvisioner
                 catch { }
             }
 
-            var wrapper = "#!/bin/bash\n" +
+            var wrapper = "#!/usr/bin/env bash\n" +
                          "REAL_JAVA=\"$(cd \"$(dirname \"$0\")\" && pwd)/java.real\"\n" +
                          "ARGS=()\n" +
                          "IS_SERVER=false\n" +

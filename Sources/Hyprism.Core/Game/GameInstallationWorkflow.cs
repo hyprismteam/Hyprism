@@ -39,6 +39,7 @@ public class GameInstallationWorkflow : IGameInstallationWorkflow
     private readonly IGameLauncher _gameLauncher;
     private readonly HttpClient _httpClient;
     private readonly string _downloadsCacheDirectory;
+    private readonly string _installationLockPath;
 
     private readonly Dictionary<string, CancellationTokenSource> _downloadOperations =
         new(StringComparer.OrdinalIgnoreCase);
@@ -83,6 +84,7 @@ public class GameInstallationWorkflow : IGameInstallationWorkflow
         _httpClient = httpClient;
         GameDownloadCacheMigration.Migrate(appPath.AppDir);
         _downloadsCacheDirectory = LauncherCachePaths.GetGameDownloadsDirectory(appPath.AppDir);
+        _installationLockPath = GameBuildStore.GetLockPath(appPath.AppDir);
     }
 
     private Config CurrentConfig => _configStore.Configuration;
@@ -155,116 +157,15 @@ public class GameInstallationWorkflow : IGameInstallationWorkflow
 
             Directory.CreateDirectory(versionPath);
 
-            bool gameIsInstalled = _instances.IsClientPresent(versionPath);
-            var instanceMeta = _instances.GetInstanceMeta(versionPath);
-            var hasPendingUpdate = instanceMeta?.PendingVersion > 0;
-            var installedVersionMatchesSelection = instanceMeta is null
-                || instanceMeta.InstalledVersion <= 0
-                || instanceMeta.InstalledVersion == targetVersion;
-
-            if (gameIsInstalled && !hasPendingUpdate && installedVersionMatchesSelection)
+            if (!IsReadyToLaunch(versionPath, targetVersion))
             {
-                Logger.Success("Download", $"Fast path: Game already installed at v{targetVersion}, skipping version check");
-                return await HandleInstalledGameAsync(
-                    versionPath,
-                    branch,
-                    selectedInstance.Id,
-                    authorizationUriPresenter,
-                    cts.Token);
+                var installation = await PrepareInstallationAsync(versionPath, branch, targetVersion, cts.Token);
+                if (!installation.Success)
+                    return installation;
             }
 
-            _progress.ReportDownloadProgress("preparing", 1, "launch.detail.checking_versions", null, 0, 0);
-            var versions = await _versions.GetVersionListAsync(branch, cts.Token);
-            cts.Token.ThrowIfCancellationRequested();
-
-            if (versions.Count == 0)
-                return new DownloadProgress { Error = "No versions available for this branch" };
-
-            if (!versions.Contains(targetVersion))
-                return new DownloadProgress { Error = $"Selected version v{targetVersion} is not available for branch {branch}" };
-
-            Logger.Info("Download", $"=== INSTALL CHECK ===", false);
-            Logger.Info("Download", $"Version path: {versionPath}", false);
-            Logger.Info("Download", $"Target version: {targetVersion}", false);
-            Logger.Info("Download", $"Client exists (game installed): {gameIsInstalled}", false);
-
-            if (instanceMeta != null && instanceMeta.PendingVersion > 0)
-            {
-                Logger.Warning("Download", $"Detected interrupted install: PendingVersion={instanceMeta.PendingVersion}, InstalledVersion={instanceMeta.InstalledVersion}");
-
-                if (instanceMeta.PendingVersion != targetVersion)
-                {
-                    Logger.Warning("Download", $"Pending version v{instanceMeta.PendingVersion} does not match selected version v{targetVersion}; clearing stale pending state");
-                    instanceMeta.PendingVersion = 0;
-                    _instances.SaveInstanceMeta(versionPath, instanceMeta);
-                }
-                else if (gameIsInstalled && instanceMeta.InstalledVersion > 0 && instanceMeta.InstalledVersion < targetVersion)
-                {
-                    Logger.Info("Download", $"Resuming differential update from v{instanceMeta.InstalledVersion} to v{targetVersion}");
-                    return await ApplyExplicitUpdateAsync(
-                        versionPath,
-                        branch,
-                        instanceMeta.InstalledVersion,
-                        targetVersion,
-                        authorizationUriPresenter,
-                        cts.Token);
-                }
-                else if (!gameIsInstalled)
-                {
-                    Logger.Info("Download", "Client not present despite PendingVersion, will re-install");
-                }
-                else
-                {
-                    Logger.Info("Download", $"Pending version v{targetVersion} is already present, clearing pending state");
-                    instanceMeta.PendingVersion = 0;
-                    _instances.SaveInstanceMeta(versionPath, instanceMeta);
-                }
-            }
-
-            if (gameIsInstalled && instanceMeta is not null &&
-                instanceMeta.InstalledVersion > 0 && instanceMeta.InstalledVersion != targetVersion)
-            {
-                if (instanceMeta.InstalledVersion < targetVersion)
-                {
-                    instanceMeta.PendingVersion = targetVersion;
-                    _instances.SaveInstanceMeta(versionPath, instanceMeta);
-                    return await ApplyExplicitUpdateAsync(
-                        versionPath,
-                        branch,
-                        instanceMeta.InstalledVersion,
-                        targetVersion,
-                        authorizationUriPresenter,
-                        cts.Token);
-                }
-
-                return new DownloadProgress
-                {
-                    Error = $"Installed version v{instanceMeta.InstalledVersion} is newer than selected version v{targetVersion}"
-                };
-            }
-
-            if (!gameIsInstalled && instanceMeta != null)
-            {
-                instanceMeta.PendingVersion = targetVersion;
-                _instances.SaveInstanceMeta(versionPath, instanceMeta);
-            }
-
-            if (gameIsInstalled)
-            {
-                return await HandleInstalledGameAsync(
-                    versionPath,
-                    branch,
-                    selectedInstance.Id,
-                    authorizationUriPresenter,
-                    cts.Token);
-            }
-
-            return await HandleFreshInstallAsync(
-                versionPath,
-                branch,
-                targetVersion,
-                authorizationUriPresenter,
-                cts.Token);
+            return await HandleInstalledGameAsync(
+                versionPath, branch, selectedInstance.Id, authorizationUriPresenter, cts.Token);
         }
         catch (OperationCanceledException)
         {
@@ -319,6 +220,166 @@ public class GameInstallationWorkflow : IGameInstallationWorkflow
         GC.SuppressFinalize(this);
     }
 
+    private bool IsReadyToLaunch(string path, int version)
+    {
+        if (GameBuildStore.HasPendingPlacement(path) || !_instances.IsClientPresent(path))
+            return false;
+
+        var meta = _instances.GetInstanceMeta(path);
+        return meta is null || (meta.PendingVersion == 0 &&
+            (meta.InstalledVersion <= 0 || meta.InstalledVersion == version));
+    }
+
+    private async Task<DownloadProgress> PrepareInstallationAsync(
+        string instancePath, string branch, int targetVersion, CancellationToken ct)
+    {
+        using var installationLock = await ExclusiveFileLock.AcquireAsync(
+            _installationLockPath, Timeout.InfiniteTimeSpan, ct);
+        if (IsReadyToLaunch(instancePath, targetVersion))
+            return new DownloadProgress { Success = true };
+
+        var builds = new GameBuildStore(_instances.GetInstanceRoot());
+        var meta = _instances.GetInstanceMeta(instancePath);
+        var previousVersion = meta?.InstalledVersion ?? 0;
+        if (meta is not null && (meta.Version != targetVersion ||
+            LauncherUtilities.NormalizeVersionType(meta.Branch) != branch))
+        {
+            return new DownloadProgress { Error = "The selected version changed while preparing the installation" };
+        }
+
+        if (!GameBuildStore.ResumePlacement(instancePath, branch, targetVersion))
+        {
+            if (_instances.IsClientPresent(instancePath) && previousVersion > targetVersion)
+            {
+                return new DownloadProgress
+                {
+                    Error = $"Installed version v{previousVersion} is newer than selected version v{targetVersion}"
+                };
+            }
+
+            var buildPath = builds.GetBuildPath(branch, targetVersion);
+            if (Directory.Exists(buildPath) && !_instances.IsClientPresent(buildPath))
+                GameBuildStore.DeleteDirectory(buildPath);
+
+            if (meta is not null)
+            {
+                meta.PendingVersion = targetVersion;
+                _instances.SaveInstanceMeta(instancePath, meta);
+            }
+
+            if (Directory.Exists(buildPath))
+            {
+                Logger.Info("Download", $"Installing {branch} v{targetVersion} from the local build store");
+                var shared = await Task.Run(() => GameBuildStore.StageInstallation(
+                    buildPath, instancePath, branch, targetVersion, allowHardLinks: true, ct), ct);
+                if (!shared)
+                    GameBuildStore.DeleteDirectory(buildPath);
+            }
+            else
+            {
+                var result = await DownloadAndStageBuildAsync(
+                    builds, instancePath, branch, previousVersion, targetVersion, ct);
+                if (!result.Success)
+                    return result;
+            }
+
+            GameBuildStore.ResumePlacement(instancePath, branch, targetVersion);
+        }
+
+        if (meta is not null)
+        {
+            // Keep name and play-time changes made while game files were being prepared.
+            meta = _instances.GetInstanceMeta(instancePath) ?? meta;
+            meta.InstalledVersion = targetVersion;
+            if (meta.PendingVersion == targetVersion)
+                meta.PendingVersion = 0;
+            _instances.SaveInstanceMeta(instancePath, meta);
+            if (_instances.GetInstanceMeta(instancePath)?.InstalledVersion != targetVersion)
+                throw new IOException("Could not save the installed game version");
+        }
+
+        GameBuildStore.CompletePlacement(instancePath);
+        if (previousVersion != targetVersion)
+            builds.RemoveUnusedBuild(branch, previousVersion, _instances);
+        _progress.ReportDownloadProgress("complete", 95, "launch.detail.download_complete", null, 0, 0);
+        if (Directory.Exists(_downloadsCacheDirectory))
+        {
+            foreach (var file in Directory.GetFiles(_downloadsCacheDirectory, $"{branch}_*.pwr"))
+                try { File.Delete(file); } catch { }
+        }
+
+        return new DownloadProgress { Success = true };
+    }
+
+    private async Task<DownloadProgress> DownloadAndStageBuildAsync(
+        GameBuildStore builds, string instancePath, string branch, int previousVersion, int targetVersion,
+        CancellationToken ct)
+    {
+        _progress.ReportDownloadProgress("preparing", 1, "launch.detail.checking_versions", null, 0, 0);
+        var versions = await _versions.GetVersionListAsync(branch, ct);
+        ct.ThrowIfCancellationRequested();
+
+        if (versions.Count == 0)
+            return new DownloadProgress { Error = "No versions available for this branch" };
+        if (!versions.Contains(targetVersion))
+            return new DownloadProgress { Error = $"Selected version v{targetVersion} is not available for branch {branch}" };
+
+        var workPath = builds.CreateWorkspace();
+        try
+        {
+            var canCache = true;
+            if (previousVersion > 0 && previousVersion < targetVersion && _instances.IsClientPresent(instancePath))
+            {
+                var basePath = builds.GetBuildPath(branch, previousVersion);
+                canCache = Directory.Exists(basePath) && _instances.IsClientPresent(basePath);
+                await Task.Run(() =>
+                {
+                    GameBuildStore.CopyPatchBase(canCache ? basePath : instancePath, workPath, ct);
+                    ClientPatcher.PreparePatchBase(workPath);
+                }, ct);
+
+                try
+                {
+                    await _patchManager.ApplyDifferentialUpdateAsync(workPath, branch, previousVersion, targetVersion, ct);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    Logger.Error("Download", $"Differential update from v{previousVersion} to v{targetVersion} failed: {ex.Message}");
+                    return new DownloadProgress
+                    {
+                        Error = $"Failed to update game from v{previousVersion} to v{targetVersion}: {ex.Message}"
+                    };
+                }
+            }
+            else
+            {
+                var result = await HandleFreshInstallAsync(workPath, branch, targetVersion, ct);
+                if (!result.Success)
+                    return result;
+            }
+
+            if (!_instances.IsClientPresent(workPath))
+                return new DownloadProgress { Error = "Installation did not produce the game client" };
+
+            await Task.Run(() =>
+            {
+                if (canCache)
+                    builds.Publish(workPath, branch, targetVersion, ct);
+
+                var payload = canCache ? builds.GetBuildPath(branch, targetVersion) : workPath;
+                var shared = GameBuildStore.StageInstallation(payload, instancePath, branch, targetVersion, canCache, ct);
+                if (canCache && !shared)
+                    GameBuildStore.DeleteDirectory(payload);
+            }, ct);
+
+            return new DownloadProgress { Success = true };
+        }
+        finally
+        {
+            GameBuildStore.DeleteDirectory(workPath);
+        }
+    }
+
     private async Task<DownloadProgress> HandleInstalledGameAsync(
         string versionPath,
         string branch,
@@ -328,6 +389,7 @@ public class GameInstallationWorkflow : IGameInstallationWorkflow
     {
         Logger.Success("Download", "Game is already installed, skipping version check");
 
+        ct.ThrowIfCancellationRequested();
         await EnsureRuntimeDependenciesAsync(ct);
 
         _progress.ReportDownloadProgress("complete", 100, "launch.detail.launching_game", null, 0, 0);
@@ -335,6 +397,10 @@ public class GameInstallationWorkflow : IGameInstallationWorkflow
         {
             await _gameLauncher.LaunchGameAsync(versionPath, branch, authorizationUriPresenter, instanceId, ct);
             return new DownloadProgress { Success = true, Progress = 100 };
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception ex)
         {
@@ -344,48 +410,10 @@ public class GameInstallationWorkflow : IGameInstallationWorkflow
         }
     }
 
-    private async Task<DownloadProgress> ApplyExplicitUpdateAsync(
-        string versionPath,
-        string branch,
-        int installedVersion,
-        int targetVersion,
-        AuthUriPresenter? authorizationUriPresenter,
-        CancellationToken ct)
-    {
-        try
-        {
-            await _patchManager.ApplyDifferentialUpdateAsync(
-                versionPath,
-                branch,
-                installedVersion,
-                targetVersion,
-                ct);
-            return await CompleteInstallAsync(
-                versionPath,
-                branch,
-                targetVersion,
-                authorizationUriPresenter,
-                ct);
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            Logger.Error("Download", $"Differential update from v{installedVersion} to v{targetVersion} failed: {ex.Message}");
-            return new DownloadProgress
-            {
-                Error = $"Failed to update game from v{installedVersion} to v{targetVersion}: {ex.Message}"
-            };
-        }
-    }
-
     private async Task<DownloadProgress> HandleFreshInstallAsync(
         string versionPath,
         string branch,
         int targetVersion,
-        AuthUriPresenter? authorizationUriPresenter,
         CancellationToken ct)
     {
         Logger.Info("Download", "Game not installed, starting download...");
@@ -435,12 +463,7 @@ public class GameInstallationWorkflow : IGameInstallationWorkflow
                 return new DownloadProgress { Error = $"Failed to install game from mirror: {ex.Message}" };
             }
 
-            return await CompleteInstallAsync(
-                versionPath,
-                branch,
-                targetVersion,
-                authorizationUriPresenter,
-                ct);
+            return new DownloadProgress { Success = true };
         }
         else
         {
@@ -451,7 +474,7 @@ public class GameInstallationWorkflow : IGameInstallationWorkflow
                 versionEntry = await _versions.RefreshAndGetVersionEntryAsync(apiVersionType, targetVersion, ct);
                 downloadUrl = versionEntry.PwrUrl;
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 Logger.Error("Download", $"Failed to get download URL: {ex.Message}");
                 return new DownloadProgress { Error = $"Failed to get download URL for v{targetVersion}: {ex.Message}" };
@@ -481,12 +504,7 @@ public class GameInstallationWorkflow : IGameInstallationWorkflow
                 try
                 {
                     await _patchManager.ApplyDifferentialUpdateAsync(versionPath, branch, 0, targetVersion, ct);
-                    return await CompleteInstallAsync(
-                        versionPath,
-                        branch,
-                        targetVersion,
-                        authorizationUriPresenter,
-                        ct);
+                    return new DownloadProgress { Success = true };
                 }
                 catch (OperationCanceledException) { throw; }
                 catch (Exception ex)
@@ -518,12 +536,7 @@ public class GameInstallationWorkflow : IGameInstallationWorkflow
                     return new DownloadProgress { Error = $"Failed to install pre-release v{targetVersion}: no valid base build + patch path found" };
                 }
 
-                return await CompleteInstallAsync(
-                    versionPath,
-                    branch,
-                    targetVersion,
-                    authorizationUriPresenter,
-                    ct);
+                return new DownloadProgress { Success = true };
             }
 
             _progress.ReportDownloadProgress("install", 65, "launch.detail.installing_butler_pwr", null, 0, 0);
@@ -546,62 +559,7 @@ public class GameInstallationWorkflow : IGameInstallationWorkflow
             }
         }
 
-        return await CompleteInstallAsync(
-            versionPath,
-            branch,
-            targetVersion,
-            authorizationUriPresenter,
-            ct);
-    }
-
-    private async Task<DownloadProgress> CompleteInstallAsync(
-        string versionPath,
-        string branch,
-        int targetVersion,
-        AuthUriPresenter? authorizationUriPresenter,
-        CancellationToken ct)
-    {
-        var meta = _instances.GetInstanceMeta(versionPath);
-        if (meta != null)
-        {
-            meta.InstalledVersion = targetVersion;
-            meta.PendingVersion = 0;
-            _instances.SaveInstanceMeta(versionPath, meta);
-        }
-
-        _progress.ReportDownloadProgress("complete", 95, "launch.detail.download_complete", null, 0, 0);
-
-        await EnsureRuntimeDependenciesAsync(ct);
-
-        ct.ThrowIfCancellationRequested();
-
-        _progress.ReportDownloadProgress("complete", 100, "launch.detail.launching_game", null, 0, 0);
-
-        try
-        {
-            var instanceId = _instances.GetInstanceMeta(versionPath)?.Id;
-            await _gameLauncher.LaunchGameAsync(
-                versionPath,
-                branch,
-                authorizationUriPresenter,
-                string.IsNullOrWhiteSpace(instanceId) ? null : instanceId,
-                ct);
-
-            var cacheDir = _downloadsCacheDirectory;
-            if (Directory.Exists(cacheDir))
-            {
-                foreach (var file in Directory.GetFiles(cacheDir, $"{branch}_*.pwr"))
-                    try { File.Delete(file); } catch { }
-            }
-
-            return new DownloadProgress { Success = true, Progress = 100 };
-        }
-        catch (Exception ex)
-        {
-            Logger.Error("Game", $"Launch failed: {ex.Message}");
-            _progress.ReportError("launch", "Failed to launch game", ex.ToString());
-            return new DownloadProgress { Error = $"Failed to launch game: {ex.Message}" };
-        }
+        return new DownloadProgress { Success = true };
     }
 
     private async Task<bool> TryInstallPreReleaseFromPreviousFullAsync(

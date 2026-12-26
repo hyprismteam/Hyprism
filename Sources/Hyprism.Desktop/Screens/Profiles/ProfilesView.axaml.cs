@@ -17,7 +17,6 @@ namespace Hyprism.Desktop.Screens.Profiles;
 /// </summary>
 public sealed partial class ProfilesView : UserControl
 {
-    private static readonly TimeSpan CompactContentTransitionDuration = MotionDurations.CompactPageSlide;
 
     private readonly WizardHost _creatorWizard;
     private readonly AdaptiveMasterDetailHost _layoutHost;
@@ -315,7 +314,7 @@ public sealed partial class ProfilesView : UserControl
                 }
 
                 _layoutHost.OpenDetail();
-                await Task.Delay(CompactContentTransitionDuration);
+                await _layoutHost.DetailTransition;
                 return;
             }
 
@@ -348,7 +347,7 @@ public sealed partial class ProfilesView : UserControl
             {
                 _creatorWizard.Cancel();
                 _layoutHost.TryCloseDetail();
-                await Task.Delay(CompactContentTransitionDuration);
+                await _layoutHost.DetailTransition;
                 if (revision == _creatorNavigationRevision &&
                     DataContext is ProfilesViewModel { IsCreationVisible: false } viewModel)
                 {

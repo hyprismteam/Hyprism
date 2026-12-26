@@ -5,11 +5,11 @@ description: Layout rules, rendering diagnostics, and regression checks
 
 # Avalonia performance
 
-Measure UI performance with a reproducible window size, navigation path, data set, and renderer. Headless tests verify structure and state; they do not measure native compositor frame rate
+Measure UI performance with a reproducible window size, navigation path, data set, and renderer. Headless tests verify structure and state. Use a native window to measure the presentation interval.
 
 ## Layout and collections
 
-Constrain long lists in a `Grid` and use a virtualizing panel. A `StackPanel` on the scrolling axis gives an infinite size constraint and can defeat virtualization
+Constrain long lists in a `Grid` and use a virtualizing panel. A `StackPanel` on the scrolling axis gives an infinite size constraint and can defeat virtualization.
 
 ```xml
 <Grid RowDefinitions="Auto,*">
@@ -24,46 +24,62 @@ Constrain long lists in a `Grid` and use a virtualizing panel. A `StackPanel` on
 </Grid>
 ```
 
-This layout fragment assumes a view model exposing `Items`. Use `ItemsControl` for small bounded groups, batch collection replacements, and avoid per-item dispatcher posts
+This layout fragment assumes a view model exposing `Items`. Use `ItemsControl` for small bounded groups, batch collection replacements, and avoid per-item dispatcher posts.
 
-Hidden content should use `IsVisible="False"` when it must leave layout and hit testing. Transparent content can still participate in both
+The reader publishes the parsed article in one update. Each list item, including each nested item, is a separate virtualized row. Containers can be reused for blocks with the same template. Build rich text during measurement so the first frame after scrolling contains the text at its measured height.
+
+The reader estimates each block's height at the current column width and keeps its measured height after recycling the row. The same block positions drive the scroll extent, visible rows, and jumps to an item. Register displayed rows as scroll anchors. When a layout correction moves an anchor, move the pending wheel destination by the same distance. Reserve space for article images using the dimensions declared in the HTML, with a 16:9 fallback when dimensions are missing or invalid.
+
+Mod discovery uses single-line labels and fixed-size icons so its rows have a common height. The panel measures that height at the current window scale and rebinds attached containers as the viewport moves. Keep the row template uniform when changing badges or descriptions. Icon requests follow row preparation. The installed mod manifest and game version are read outside the UI thread.
+
+Hidden content should use `IsVisible="False"` when it must leave layout and hit testing. Transparent content can still participate in both.
 
 ## Startup and background work
 
-`DeferredContentControl` delays view creation and retains it after realization. Production startup can warm deferred sections while the loading screen covers the shell. The initial-tree test measures the uninitialized window, not the final warmed application
+`DeferredContentControl` delays view creation and retains it after realization. Production startup can warm deferred sections while the loading screen covers the shell. The initial-tree test measures the uninitialized window, not the final warmed application.
 
-Prepare network data and expensive transformations off the dispatcher. Coalesce high-frequency progress so only the latest value is pending, and release decoded article images when the reader closes
+Prepare network data and expensive transformations off the dispatcher. Coalesce high-frequency progress so only the latest value is pending, and release decoded article images when the reader closes.
 
 ## Animation and rendering
 
-Reuse shared controls and `MotionDurations`. Custom continuous animation uses `TopLevel.RequestAnimationFrame`, stops when hidden or detached, and follows elapsed time rather than assuming a fixed refresh rate
+Reuse shared controls and `MotionDurations`. Drive motion by elapsed time. The smooth scroll viewer timestamps each wheel step and combines their displacements once per drawn frame. An additional step starts at zero velocity while earlier steps finish. Reversing the wheel starts from the displayed offset on that axis. An idle middle-click or a hidden viewport requests no further frames. When profiling wheel input, check layout passes per displayed frame and the movement of a visible row across successive wheel events.
 
-Desktop caps the Skia GPU resource cache at 256 MiB and uses sustained-low-latency garbage collection. The launcher does not force a discrete graphics adapter and leaves adapter selection to the system. These launcher-rendering choices are separate from the user's game GPU selection
+Compact page navigation and the transitions into instance sections and wizards animate the page’s translation on the Avalonia render thread. Keep the scroll viewport in place during the slide and apply the final layout offset when it finishes. A reverse navigation retargets the current movement. The reader crossfade and the fades between an instance and its sections also run on the compositor. Set opacity immediately when preparing a hidden page.
 
-To compare a Windows composition backend in PowerShell:
+Wizard and startup Lottie players use `BitmapCache` on the icon itself. Avalonia applies the parent opacity when it composites the icon’s frame. When upgrading the renderer, check a partially faded frame in both themes and verify that playback still advances.
+
+Desktop caps the Skia graphics resource cache at 256 MiB. The system selects the graphics adapter for the launcher independently of the game’s adapter setting.
+
+In PowerShell, select the Windows composition backend before launching Hyprism.
 
 ```powershell
 $env:HYPRISM_WIN32_COMPOSITION = 'winui'
 dotnet run --project Sources/Hyprism.Desktop/Hyprism.Desktop.csproj
 ```
 
-Supported values are `dxgi` (default), `winui`, and `dcomp`. Remove the variable after diagnosis
+Supported values are `winui` (default), `dxgi`, and `dcomp`. Remove the variable after diagnosis.
 
 ```powershell
 Remove-Item Env:HYPRISM_WIN32_COMPOSITION
 ```
 
+## Frame time
+
+Use a Release build and a display running at 125 Hz or faster to check the 8 ms presentation budget. Record the first opening separately from repeat visits. During continuous scrolling, report the maximum interval between presented frames, the 95th percentile and the number of intervals above 8 ms. Record scrollbar jumps separately.
+
+On GNOME Wayland, record the shell with Sysprof and inspect the frame clock’s presentation timestamps for the active output. On Windows, capture the launcher process with PresentMon and inspect the display timing for its swap chain. Avalonia’s measure, arrange, UI render and compositor render timings help locate work behind a missed frame. [Sysprof documentation](https://developer.gnome.org/documentation/tools/sysprof.html) and [PresentMon capture and metrics](https://github.com/GameTechDev/PresentMon/blob/main/README-ConsoleApplication.md).
+
 ## Regression workflow
 
-1. Reproduce startup, navigation, scrolling, or download progress separately
-2. Record UI-thread time, allocations, visual count, and native frame behavior
-3. Change one cause and repeat with the same data
-4. Add a focused regression check when the change fixes measurable behavior
+1. Reproduce startup, navigation, scrolling, or download progress separately.
+2. Record UI-thread time, allocations, visual count, and native frame behavior.
+3. Change one cause and repeat with the same data.
+4. Add a focused regression check when the change fixes measurable behavior.
 
-Run the existing Desktop suite:
+Run the Desktop suite from the repository root.
 
 ```bash
 dotnet test Tests/Hyprism.Desktop.Tests/Hyprism.Desktop.Tests.csproj
 ```
 
-`AvaloniaPerformanceTests` checks initial visual count, deferred realization, virtualization, and batched collection notifications. Render tests wait for observable final state instead of relying on an assumed animation duration
+`AvaloniaPerformanceTests` checks initial visual count, deferred realization, virtualization, and batched collection notifications. Its article and mod discovery cases check the initial viewport, image loading after scrolling, and background reads for installed mods. Render tests wait for observable state instead of relying on an assumed animation duration.

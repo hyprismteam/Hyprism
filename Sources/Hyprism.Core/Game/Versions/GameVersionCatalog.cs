@@ -265,7 +265,7 @@ public class GameVersionCatalog : IGameVersionCatalog
     /// <summary>
     /// Gets merged version list from cache, preferring official source for duplicates
     /// </summary>
-    private static List<int> GetMergedVersionList(VersionsCacheSnapshot snapshot, string branch)
+    private List<int> GetMergedVersionList(VersionsCacheSnapshot snapshot, string branch)
     {
         var allVersions = new Dictionary<int, VersionSource>();
 
@@ -280,7 +280,7 @@ public class GameVersionCatalog : IGameVersionCatalog
             }
         }
 
-        if (snapshot.Data.Hytale?.Branches.TryGetValue(branch, out var officialVersions) == true)
+        if (HasOfficialAccount && snapshot.Data.Hytale?.Branches.TryGetValue(branch, out var officialVersions) == true)
         {
             foreach (var v in officialVersions)
             {
@@ -294,7 +294,7 @@ public class GameVersionCatalog : IGameVersionCatalog
     /// <summary>
     /// Gets merged version entries from cache, preserving the display name when a source provides one
     /// </summary>
-    private static List<CachedVersionEntry> GetMergedVersionEntries(
+    private List<CachedVersionEntry> GetMergedVersionEntries(
         VersionsCacheSnapshot snapshot,
         string branch)
     {
@@ -315,7 +315,7 @@ public class GameVersionCatalog : IGameVersionCatalog
             }
         }
 
-        if (snapshot.Data.Hytale?.Branches.TryGetValue(branch, out var officialVersions) == true)
+        if (HasOfficialAccount && snapshot.Data.Hytale?.Branches.TryGetValue(branch, out var officialVersions) == true)
         {
             foreach (var version in officialVersions)
             {
@@ -379,12 +379,13 @@ public class GameVersionCatalog : IGameVersionCatalog
 
         var snapshot = _cache.Current ?? _cache.Load();
 
+        var hasOfficialAccount = HasOfficialAccount;
         var response = new VersionListResponse
         {
-            HasOfficialAccount = HasOfficialAccount,
-            OfficialSourceAvailable = snapshot?.Data.Hytale?.Branches.ContainsKey(normalizedBranch) == true
+            HasOfficialAccount = hasOfficialAccount,
+            OfficialSourceAvailable = hasOfficialAccount && snapshot?.Data.Hytale?.Branches.ContainsKey(normalizedBranch) == true
                 && snapshot.Data.Hytale.Branches[normalizedBranch].Count > 0,
-            HasDownloadSources = HasDownloadSources(),
+            HasDownloadSources = hasOfficialAccount || EnabledMirrorCount > 0,
             EnabledMirrorCount = EnabledMirrorCount
         };
 
@@ -412,7 +413,7 @@ public class GameVersionCatalog : IGameVersionCatalog
             }
         }
 
-        if (snapshot.Data.Hytale?.Branches.TryGetValue(normalizedBranch, out var officialVersions) == true)
+        if (hasOfficialAccount && snapshot.Data.Hytale?.Branches.TryGetValue(normalizedBranch, out var officialVersions) == true)
         {
             foreach (var v in officialVersions)
             {
@@ -445,7 +446,7 @@ public class GameVersionCatalog : IGameVersionCatalog
         var normalizedBranch = NormalizeBranch(branch);
         var snapshot = _cache.Current ?? _cache.Load();
 
-        if (snapshot?.Data.Hytale?.Branches.TryGetValue(normalizedBranch, out var versions) == true && versions.Count > 0)
+        if (HasOfficialAccount && snapshot?.Data.Hytale?.Branches.TryGetValue(normalizedBranch, out var versions) == true && versions.Count > 0)
         {
             return VersionSource.Official;
         }
@@ -465,7 +466,7 @@ public class GameVersionCatalog : IGameVersionCatalog
 
         if (snapshot == null) return null;
 
-        if (snapshot.Data.Hytale?.Branches.TryGetValue(normalizedBranch, out var officialVersions) == true)
+        if (HasOfficialAccount && snapshot.Data.Hytale?.Branches.TryGetValue(normalizedBranch, out var officialVersions) == true)
         {
             var entry = officialVersions.FirstOrDefault(v => v.Version == version);
             if (entry != null && !string.IsNullOrEmpty(entry.PwrUrl))
@@ -500,7 +501,7 @@ public class GameVersionCatalog : IGameVersionCatalog
 
         if (snapshot == null) return null;
 
-        if (snapshot.Data.Hytale?.Branches.TryGetValue(normalizedBranch, out var officialVersions) == true)
+        if (HasOfficialAccount && snapshot.Data.Hytale?.Branches.TryGetValue(normalizedBranch, out var officialVersions) == true)
         {
             var entry = officialVersions.FirstOrDefault(v => v.Version == version);
             if (entry != null)
@@ -892,7 +893,7 @@ public class GameVersionCatalog : IGameVersionCatalog
         var normalizedBranch = NormalizeBranch(branch);
         var snapshot = _cache.Current ?? _cache.Load();
 
-        return snapshot?.Data.Hytale?.Branches.ContainsKey(normalizedBranch) != true
+        return !HasOfficialAccount || snapshot?.Data.Hytale?.Branches.ContainsKey(normalizedBranch) != true
             || snapshot.Data.Hytale.Branches[normalizedBranch].Count == 0;
     }
 

@@ -18,7 +18,6 @@ namespace Hyprism.Desktop.Screens.News;
 
 public sealed class NewsArticleViewModel : ObservableObject, IDisposable
 {
-    private const int RenderBatchSize = 4;
     private static readonly ConcurrentDictionary<string, Lazy<Task<string?>>> YouTubeTitleCache =
         new(StringComparer.OrdinalIgnoreCase);
     private static readonly SemaphoreSlim YouTubeMetadataGate = new(4, 4);
@@ -141,34 +140,13 @@ public sealed class NewsArticleViewModel : ObservableObject, IDisposable
         CancellationToken cancellationToken,
         Func<Task>? contentReady = null)
     {
-        await Dispatcher.UIThread.InvokeAsync(() => _renderedBlocks.Clear());
-        if (Blocks.Count == 0)
-        {
-            if (contentReady is not null)
-                await contentReady().ConfigureAwait(false);
-            return;
-        }
-
-        for (var offset = 0; offset < Blocks.Count; offset += RenderBatchSize)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var batch = Blocks.Skip(offset).Take(RenderBatchSize).ToArray();
-            await Dispatcher.UIThread.InvokeAsync(
-                () => _renderedBlocks.AddRange(batch),
-                DispatcherPriority.Background,
-                cancellationToken);
-
-            if (offset + RenderBatchSize < Blocks.Count)
-                await Task.Delay(16, cancellationToken).ConfigureAwait(false);
-        }
-
-        // Wait behind the rich-text jobs queued by the final group before the
-        // document becomes interactive and exposes its stable scroll extent
         await Dispatcher.UIThread.InvokeAsync(
-            static () => { },
+            () => _renderedBlocks.ReplaceRange(Blocks),
             DispatcherPriority.Background,
             cancellationToken);
 
+        // Give input and the first viewport layout a turn before starting the crossfade.
+        await Dispatcher.UIThread.InvokeAsync(static () => { }, DispatcherPriority.Background, cancellationToken);
         if (contentReady is not null)
             await contentReady().ConfigureAwait(false);
     }
@@ -188,35 +166,6 @@ public sealed class NewsArticleViewModel : ObservableObject, IDisposable
                 .Where(value => !string.IsNullOrWhiteSpace(value)));
         foreach (var block in Blocks)
             block.RefreshCulture(_localizer);
-    }
-
-    public async Task LoadImagesAsync(
-        HttpClient httpClient,
-        CancellationToken cancellationToken,
-        RemoteImageCache? imageCache = null)
-    {
-        using var concurrencyGate = new SemaphoreSlim(1, 1);
-        try
-        {
-            await Task.WhenAll(Blocks.Select(async block =>
-            {
-                if (!block.HasRemoteImages)
-                    return;
-
-                await concurrencyGate.WaitAsync(cancellationToken);
-                try
-                {
-                    await block.LoadImageAsync(httpClient, cancellationToken, imageCache);
-                }
-                finally
-                {
-                    concurrencyGate.Release();
-                }
-            }));
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-        }
     }
 
     private Task OpenOriginalAsync()
@@ -260,7 +209,7 @@ public sealed partial class NewsArticleBlockViewModel : ObservableObject, IDispo
                     : [summary];
             DetailsBlocks = Create(
                 node.Children.Where(child => child.Kind != "summary"),
-                linkCommand);
+                linkCommand, localizer);
             Nodes = DetailsSummaryNodes;
         }
         else
@@ -293,11 +242,11 @@ public sealed partial class NewsArticleBlockViewModel : ObservableObject, IDispo
         ConfigureStickerParagraph();
         Url = node.Url;
         ImageUrl = node.ImageUrl;
+        ImageAspectRatio = node.ImageAspectRatio is double ratio && ratio > 0 && double.IsFinite(ratio)
+            ? ratio : AspectRatioPanel.DefaultRatio;
         AltText = node.AltText ?? string.Empty;
         HeadingLevel = node.Level ?? 2;
         PlainText = IsCode ? ExtractText(node) : string.Empty;
-        if (IsList)
-            ListItems = CreateListItems(node, linkCommand);
     }
 
     [ObservableProperty]
@@ -321,16 +270,22 @@ public sealed partial class NewsArticleBlockViewModel : ObservableObject, IDispo
     public NewsInlineImageViewModel? StickerImage { get; private set; }
     public IReadOnlyList<NewsContentNode> StickerLeadNodes { get; private set; } = [];
     public IReadOnlyList<NewsContentNode> StickerBodyNodes { get; private set; } = [];
-    public IReadOnlyList<NewsArticleListItemViewModel> ListItems { get; private set; } = [];
+    public string? ListMarker { get; private init; }
+    public bool IsBullet => ListMarker == "•";
+    internal int ListDepth { get; private init; }
+    internal double SpacingAfter { get; private set; } = 22;
     public IReadOnlyList<NewsContentNode> DetailsSummaryNodes { get; private set; } = [];
     public IReadOnlyList<NewsContentNode> DetailsSummaryTextNodes { get; private set; } = [];
     public IReadOnlyList<NewsInlineImageViewModel> DetailsSummaryImages { get; private set; } = [];
     public IReadOnlyList<NewsArticleBlockViewModel> DetailsBlocks { get; private set; } = [];
     public string? Url { get; }
     public string? ImageUrl { get; }
+    public double ImageAspectRatio { get; }
     public bool HasVideoTitle => !string.IsNullOrWhiteSpace(VideoTitle);
     public void RefreshCulture(StringLocalizer localizer)
     {
+        if (!IsYouTube)
+            return;
         WatchOnYouTubeLabel = localizer["news.watchOnYouTube"];
         OpenInBrowserLabel = localizer["news.openInBrowser"];
     }
@@ -354,7 +309,6 @@ public sealed partial class NewsArticleBlockViewModel : ObservableObject, IDispo
     public bool IsYouTube => Kind == "youtube";
     public bool IsQuote => Kind == "blockquote";
     public bool IsDetails => Kind == "details";
-    public bool IsList => Kind is "unordered-list" or "ordered-list";
     public bool IsCode => Kind is "code-block" or "inline-code";
     public bool IsDivider => Kind == "divider";
     public bool IsCaption => Kind == "caption";
@@ -390,10 +344,19 @@ public sealed partial class NewsArticleBlockViewModel : ObservableObject, IDispo
 
     private static void AddBlock(
         NewsContentNode node,
-        ICollection<NewsArticleBlockViewModel> blocks,
+        List<NewsArticleBlockViewModel> blocks,
         ICommand? linkCommand,
         StringLocalizer localizer)
     {
+        if (node.Kind is "ordered-list" or "unordered-list")
+        {
+            var start = blocks.Count;
+            AddListRows(node, blocks, linkCommand, localizer, 0);
+            if (blocks.Count > start)
+                blocks[^1].SpacingAfter = 28;
+            return;
+        }
+
         if (node.Kind is ("paragraph" or "container") && node.Children.Any(child =>
                 child.Kind is "image" or "youtube"))
         {
@@ -470,32 +433,34 @@ public sealed partial class NewsArticleBlockViewModel : ObservableObject, IDispo
         }
     }
 
-    private static IReadOnlyList<NewsArticleListItemViewModel> CreateListItems(
+    private static void AddListRows(
         NewsContentNode list,
-        ICommand? linkCommand)
+        List<NewsArticleBlockViewModel> blocks,
+        ICommand? linkCommand,
+        StringLocalizer localizer,
+        int depth)
     {
         var ordered = list.Kind == "ordered-list";
-        return list.Children
-            .Where(child => child.Kind == "list-item")
-            .Select((item, index) =>
+        var index = 0;
+        foreach (var item in list.Children.Where(child => child.Kind == "list-item"))
+        {
+            var hasNestedLists = item.Children.Any(child => child.Kind is "ordered-list" or "unordered-list");
+            var row = hasNestedLists ? new NewsContentNode
             {
-                var nestedLists = item.Children
-                    .Where(child => child.Kind is "unordered-list" or "ordered-list")
-                    .ToList();
-                var inlineNodes = item.Children
-                    .Where(child => child.Kind is not ("unordered-list" or "ordered-list"))
-                    .ToList();
-                var children = nestedLists
-                    .SelectMany(nested => CreateListItems(nested, linkCommand))
-                    .ToList();
-
-                return new NewsArticleListItemViewModel(
-                    ordered ? $"{index + 1}." : "•",
-                    inlineNodes,
-                    children,
-                    linkCommand);
-            })
-            .ToList();
+                Kind = "list-item",
+                Children = item.Children.Where(child => child.Kind is not ("ordered-list" or "unordered-list")).ToList()
+            } : item;
+            blocks.Add(new NewsArticleBlockViewModel(row, linkCommand, localizer)
+            {
+                ListMarker = ordered ? $"{++index}." : "•",
+                ListDepth = depth,
+                SpacingAfter = 6
+            });
+            if (hasNestedLists)
+                foreach (var nested in item.Children.Where(child => child.Kind is "ordered-list" or "unordered-list"))
+                    AddListRows(nested, blocks, linkCommand, localizer, depth + 1);
+            blocks[^1].SpacingAfter = depth == 0 ? 16 : 12;
+        }
     }
 
     private void ConfigureStickerParagraph()
@@ -618,9 +583,13 @@ public sealed partial class NewsArticleBlockViewModel : ObservableObject, IDispo
             return;
         }
 
-        await Dispatcher.UIThread.InvokeAsync(
-            () => Image = bitmap,
-            DispatcherPriority.Background);
+        await Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            if (cancellationToken.IsCancellationRequested)
+                bitmap.Dispose();
+            else
+                Image = bitmap;
+        }, DispatcherPriority.Background);
     }
 
     partial void OnImageChanging(Bitmap? oldValue, Bitmap? newValue)
@@ -688,9 +657,13 @@ public sealed partial class NewsInlineImageViewModel : ObservableObject, IDispos
             return;
         }
 
-        await Dispatcher.UIThread.InvokeAsync(
-            () => Image = bitmap,
-            DispatcherPriority.Background);
+        await Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            if (cancellationToken.IsCancellationRequested)
+                bitmap.Dispose();
+            else
+                Image = bitmap;
+        }, DispatcherPriority.Background);
     }
 
     partial void OnImageChanging(Bitmap? oldValue, Bitmap? newValue)
@@ -701,14 +674,4 @@ public sealed partial class NewsInlineImageViewModel : ObservableObject, IDispos
 
     public void Dispose()
         => ReleaseImage();
-}
-
-public sealed record NewsArticleListItemViewModel(
-    string Marker,
-    IReadOnlyList<NewsContentNode> Nodes,
-    IReadOnlyList<NewsArticleListItemViewModel> Children,
-    ICommand? LinkCommand)
-{
-    public bool IsBullet => Marker == "•";
-    public bool IsOrdered => !IsBullet;
 }

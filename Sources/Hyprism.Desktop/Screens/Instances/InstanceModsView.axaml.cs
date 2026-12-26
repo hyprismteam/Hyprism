@@ -129,16 +129,10 @@ public sealed partial class InstanceModsView : UserControl
     {
         CancelModCatalogLoadingAnimation();
         var isLoading = DataContext is InstancesViewModel { IsModCatalogLoading: true };
-        var listTransitions = ModCatalogList.Transitions;
-        var spinnerTransitions = ModCatalogSearchSpinner.Transitions;
-        ModCatalogList.Transitions = null;
-        ModCatalogSearchSpinner.Transitions = null;
-        ModCatalogList.Opacity = isLoading ? 0 : 1;
+        PageFade.SetImmediately(ModCatalogList, isLoading ? 0 : 1);
         ModCatalogList.IsHitTestVisible = !isLoading;
         ModCatalogSearchSpinner.IsVisible = isLoading;
-        ModCatalogSearchSpinner.Opacity = isLoading ? 1 : 0;
-        ModCatalogList.Transitions = listTransitions;
-        ModCatalogSearchSpinner.Transitions = spinnerTransitions;
+        PageFade.SetImmediately(ModCatalogSearchSpinner, isLoading ? 1 : 0);
     }
 
     private void ShowModCatalogLoading()
@@ -146,8 +140,8 @@ public sealed partial class InstanceModsView : UserControl
         CancelModCatalogLoadingAnimation();
         ModCatalogList.IsHitTestVisible = false;
         ModCatalogList.Opacity = 0;
+        PageFade.SetImmediately(ModCatalogSearchSpinner, 0);
         ModCatalogSearchSpinner.IsVisible = true;
-        ModCatalogSearchSpinner.Opacity = 0;
         _modCatalogLoadingCancellation = new CancellationTokenSource();
         _ = FadeInModCatalogSpinnerAsync(_modCatalogLoadingCancellation.Token);
     }
@@ -298,6 +292,12 @@ public sealed partial class InstanceModsView : UserControl
         }
 
         viewModel.SelectModCatalogPreviewCommand.Execute(item);
+    }
+
+    private void OnModCatalogContainerPrepared(object? sender, ContainerPreparedEventArgs args)
+    {
+        if (DataContext is InstancesViewModel viewModel && args.Container.DataContext is ModCatalogItemViewModel item)
+            viewModel.RequestCatalogModImages(item);
     }
 
     private void OnModCatalogScrollChanged(object? sender, ScrollChangedEventArgs args)

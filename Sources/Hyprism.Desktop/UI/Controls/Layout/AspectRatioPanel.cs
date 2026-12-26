@@ -9,8 +9,11 @@ namespace Hyprism.Desktop.Controls;
 /// <summary>Arranges one child inside a fixed aspect-ratio surface</summary>
 public sealed class AspectRatioPanel : Panel
 {
+    public const double DefaultRatio = 16d / 9d;
     public static readonly StyledProperty<double> RatioProperty =
-        AvaloniaProperty.Register<AspectRatioPanel, double>(nameof(Ratio), 16d / 9d);
+        AvaloniaProperty.Register<AspectRatioPanel, double>(nameof(Ratio), DefaultRatio);
+
+    static AspectRatioPanel() => AffectsMeasure<AspectRatioPanel>(RatioProperty);
 
     public double Ratio
     {
@@ -29,7 +32,7 @@ public sealed class AspectRatioPanel : Panel
             width = 16;
             height = 9;
         }
-        else if (double.IsInfinity(width))
+        else if (width > height * ratio)
         {
             width = height * ratio;
         }
@@ -68,5 +71,5 @@ public sealed class AspectRatioPanel : Panel
     }
 
     private double GetSafeRatio()
-        => double.IsFinite(Ratio) && Ratio > 0 ? Ratio : 16d / 9d;
+        => double.IsFinite(Ratio) && Ratio > 0 ? Ratio : DefaultRatio;
 }

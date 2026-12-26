@@ -28,6 +28,14 @@ MY_GAME_OPTION="value with spaces"
 
 Invalid assignments are rejected. The field turns red and shows the reason below it and on the warning icon when hovered. A custom value replaces a launcher-managed value when both use the same key.
 
+On Linux and macOS, set `HYPRISM_GAME_WRAPPER` when you start the launcher to run Hytale through a wrapper. Use an executable path or a command on `PATH`. The wrapper receives the game executable and all of its arguments.
+
+For example, with MangoHud and Hyprism installed on Linux, open the launcher from a terminal as shown below. The game started from that launcher runs with the MangoHud overlay.
+
+```bash
+HYPRISM_GAME_WRAPPER=mangohud hyprism
+```
+
 ## Downloads {/* #downloads */}
 
 The official source is always available as a configuration entry. User-added mirrors are optional and can be enabled, disabled, or removed

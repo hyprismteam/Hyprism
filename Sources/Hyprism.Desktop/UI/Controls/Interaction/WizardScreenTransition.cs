@@ -23,6 +23,8 @@ public sealed class WizardScreenTransition
 
     private readonly Control _overview;
     private readonly Control _wizard;
+    private readonly HorizontalPageSlide _wizardSlide;
+    private readonly HorizontalPageSlide _overviewSlide;
     private readonly Control? _navigationPane;
     private readonly Control? _layoutAnchor;
     private readonly Control? _layoutMotionTarget;
@@ -45,6 +47,8 @@ public sealed class WizardScreenTransition
     {
         _overview = overview;
         _wizard = wizard;
+        _wizardSlide = HorizontalPageSlide.For(wizard);
+        _overviewSlide = HorizontalPageSlide.For(overview);
         _navigationPane = navigationPane;
         _layoutAnchor = layoutAnchor;
         _layoutMotionTarget = layoutMotionTarget ?? layoutAnchor;
@@ -62,15 +66,13 @@ public sealed class WizardScreenTransition
     public async Task OpenAsync(Func<bool> shouldRemainOpen, Action? onOpened = null)
     {
         var cancellationToken = BeginAnimation();
-        var overviewTranslation = GetTranslation(_overview);
         _overview.IsHitTestVisible = false;
         _wizard.IsHitTestVisible = false;
 
         try
         {
             _overview.Opacity = 0;
-            overviewTranslation.X = -28;
-            await Task.Delay(PhaseDuration, cancellationToken);
+            await Task.WhenAll(_overviewSlide.MoveToAsync(-28), Task.Delay(PhaseDuration, cancellationToken));
             if (cancellationToken.IsCancellationRequested || !shouldRemainOpen())
                 return;
 
@@ -84,7 +86,7 @@ public sealed class WizardScreenTransition
 
             _wizard.IsHitTestVisible = true;
             _wizard.Opacity = 1;
-            GetTranslation(_wizard).X = 0;
+            _ = _wizardSlide.MoveToAsync(0);
             InitializeAnchorTarget();
             onOpened?.Invoke();
         }
@@ -114,9 +116,9 @@ public sealed class WizardScreenTransition
 
             onSlideStarted?.Invoke();
             await Task.WhenAll(
-                RunCompactOverlaySlideAsync(GetTranslation(_wizard), 0, cancellationToken),
+                _wizardSlide.MoveToAsync(0, CompactOverlaySlideDuration),
                 slideOverview
-                    ? RunCompactOverlaySlideAsync(GetTranslation(_overview), -horizontalOffset, cancellationToken)
+                    ? _overviewSlide.MoveToAsync(-horizontalOffset, CompactOverlaySlideDuration)
                     : Task.CompletedTask);
             if (cancellationToken.IsCancellationRequested || !shouldRemainOpen())
                 return;
@@ -142,11 +144,10 @@ public sealed class WizardScreenTransition
 
         _wizard.IsHitTestVisible = false;
         _wizard.Opacity = 0;
-        GetTranslation(_wizard).X = 28;
 
         try
         {
-            await Task.Delay(PhaseDuration, cancellationToken);
+            await Task.WhenAll(_wizardSlide.MoveToAsync(28), Task.Delay(PhaseDuration, cancellationToken));
             if (cancellationToken.IsCancellationRequested || !shouldRemainClosed())
                 return;
 
@@ -158,7 +159,7 @@ public sealed class WizardScreenTransition
 
             _overview.IsHitTestVisible = true;
             _overview.Opacity = 1;
-            GetTranslation(_overview).X = 0;
+            _ = _overviewSlide.MoveToAsync(0);
             onClosed?.Invoke();
         }
         catch (OperationCanceledException)
@@ -187,9 +188,9 @@ public sealed class WizardScreenTransition
         try
         {
             await Task.WhenAll(
-                RunCompactOverlaySlideAsync(GetTranslation(_wizard), horizontalOffset, cancellationToken),
+                _wizardSlide.MoveToAsync(horizontalOffset, CompactOverlaySlideDuration),
                 slideOverview
-                    ? RunCompactOverlaySlideAsync(GetTranslation(_overview), 0, cancellationToken)
+                    ? _overviewSlide.MoveToAsync(0, CompactOverlaySlideDuration)
                     : Task.CompletedTask);
             if (cancellationToken.IsCancellationRequested || !shouldRemainClosed())
                 return;
@@ -317,6 +318,15 @@ public sealed class WizardScreenTransition
 
     public void Cancel()
     {
+        if (_wizardSlide.IsMoving)
+            _wizardSlide.SetOffset(0);
+        if (_overviewSlide.IsMoving)
+            _overviewSlide.SetOffset(0);
+        CancelPendingSteps();
+    }
+
+    private void CancelPendingSteps()
+    {
         _animationCancellation?.Cancel();
         _animationCancellation?.Dispose();
         _animationCancellation = null;
@@ -329,7 +339,7 @@ public sealed class WizardScreenTransition
 
     private CancellationToken BeginAnimation()
     {
-        Cancel();
+        CancelPendingSteps();
         _animationCancellation = new CancellationTokenSource();
         return _animationCancellation.Token;
     }
@@ -397,11 +407,11 @@ public sealed class WizardScreenTransition
         overviewTranslation.Transitions = null;
         wizardTranslation.Transitions = null;
 
-        _overview.Opacity = showWizard ? 0 : 1;
+        PageFade.SetImmediately(_overview, showWizard ? 0 : 1);
         overviewTranslation.X = showWizard ? -28 : 0;
         _overview.IsVisible = !showWizard;
         _overview.IsHitTestVisible = !showWizard;
-        _wizard.Opacity = showWizard ? 1 : 0;
+        PageFade.SetImmediately(_wizard, showWizard ? 1 : 0);
         wizardTranslation.X = showWizard ? 0 : 36;
         _wizard.IsVisible = showWizard;
         _wizard.IsHitTestVisible = showWizard;
@@ -423,16 +433,20 @@ public sealed class WizardScreenTransition
         _overview.Transitions = null;
         translation.Transitions = null;
         _overview.IsVisible = true;
-        _overview.Opacity = 1;
+        PageFade.SetImmediately(_overview, 1);
         _overview.IsHitTestVisible = false;
-        translation.X = offset;
+        if (!_overviewSlide.IsMoving)
+            translation.X = offset;
         _overview.Transitions = overviewTransitions;
         translation.Transitions = translationTransitions;
     }
 
     private static void PrepareForEntry(Control control, double offset)
     {
-        PrepareHiddenState(control, offset);
+        PageFade.SetImmediately(control, 0);
+        var slide = HorizontalPageSlide.For(control);
+        if (!slide.IsMoving)
+            slide.SetOffset(offset);
         control.IsVisible = true;
     }
 
@@ -450,38 +464,12 @@ public sealed class WizardScreenTransition
         var translationTransitions = translation.Transitions;
         _wizard.Transitions = null;
         translation.Transitions = null;
-        _wizard.Opacity = 1;
-        translation.X = offset;
+        PageFade.SetImmediately(_wizard, 1);
+        if (!_wizardSlide.IsMoving)
+            translation.X = offset;
         _wizard.IsVisible = true;
         _wizard.Transitions = wizardTransitions;
         translation.Transitions = translationTransitions;
-    }
-
-    private static async Task RunCompactOverlaySlideAsync(
-        TranslateTransform translation,
-        double target,
-        CancellationToken cancellationToken)
-    {
-        var transitions = translation.Transitions;
-        translation.Transitions = new Transitions
-        {
-            new DoubleTransition
-            {
-                Property = TranslateTransform.XProperty,
-                Duration = CompactOverlaySlideDuration,
-                Easing = new CubicEaseInOut()
-            }
-        };
-
-        try
-        {
-            translation.X = target;
-            await Task.Delay(MotionDurations.CompactPageSlide, cancellationToken);
-        }
-        finally
-        {
-            translation.Transitions = transitions;
-        }
     }
 
     private static void RestoreVisibleState(Control control)

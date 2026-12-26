@@ -206,8 +206,11 @@ public partial class GameLauncher : IGameLauncher
         var onlineMode = CurrentConfig.OnlineMode;
         var configuredAuthDomain = CurrentConfig.AuthDomain;
         ILocalNodeService? localNode = null;
-        using var officialLaunchGate = isOfficialProfile ? new OfficialLaunchGate() : null;
-        officialLaunchGate?.Enter();
+        // Keep the account check and process registration serialized across launcher processes.
+        using var officialLaunchGate = isOfficialProfile
+            ? await ExclusiveFileLock.AcquireAsync(Path.Combine(_appDir, "Runtime", "OfficialLaunch.lock"),
+                TimeSpan.FromMinutes(2), ct)
+            : null;
 
         var effectiveAuthDomain = GetEffectiveCustomAuthDomain(logFallback: false, configuredAuthDomain);
 
@@ -259,7 +262,7 @@ public partial class GameLauncher : IGameLauncher
 
         Logger.Info("Game", $"Using UUID for selected profile '{profileName}': {sessionUuid}");
 
-        var (identityToken, sessionToken, authPlayerName) = await AuthenticateAsync(
+        var (identityToken, sessionToken, authPlayerName, officialAccountId) = await AuthenticateAsync(
             sessionUuid,
             profileName,
             authorizationUriPresenter,
@@ -278,7 +281,7 @@ public partial class GameLauncher : IGameLauncher
 
         InvalidateAotCacheIfNeeded(versionPath);
 
-        EnsureClientExecutableOnUnix(executable);
+        EnsureExecutableOnUnix(executable);
 
         RestoreProfileSkinData(sessionUuid, userDataDir);
 
@@ -307,7 +310,7 @@ public partial class GameLauncher : IGameLauncher
             launchPlayerName,
             trackedInstanceId,
             currentProfile.Id,
-            currentProfile.IsOfficial ? _hytaleGameSessionAuthenticator.CurrentSession?.AccountOwnerId : null,
+            officialAccountId,
             isOfficialProfile,
             onlineMode,
             localNode,
@@ -587,7 +590,7 @@ public partial class GameLauncher : IGameLauncher
         }
     }
 
-    private async Task<(string? identityToken, string? sessionToken, string? authPlayerName)> AuthenticateAsync(
+    private async Task<(string? identityToken, string? sessionToken, string? authPlayerName, string? officialAccountId)> AuthenticateAsync(
         string sessionUuid,
         string profileName,
         AuthUriPresenter? authorizationUriPresenter,
@@ -642,14 +645,14 @@ public partial class GameLauncher : IGameLauncher
                     Logger.Success("Game", "Official Hytale identity token obtained");
                 else
                     Logger.Warning("Game", "Could not obtain Hytale session tokens. The game may show SESSION EXPIRED");
+
+                return (identityToken, sessionToken, authPlayerName, session.AccountOwnerId);
             }
             catch (Exception ex) when (ex is not InvalidOperationException)
             {
                 Logger.Error("Game", $"Hytale auth error: {ex.Message}");
                 throw;
             }
-
-            return (identityToken, sessionToken, authPlayerName);
         }
 
         if (!onlineMode)
@@ -661,7 +664,7 @@ public partial class GameLauncher : IGameLauncher
                 profileName,
                 cancellationToken);
             Logger.Success("Game", $"Local Node OmniAuth session created, expires at {omniSession.ExpiresAt:O}");
-            return (omniSession.IdentityToken, omniSession.SessionToken, profileName);
+            return (omniSession.IdentityToken, omniSession.SessionToken, profileName, null);
         }
 
         var effectiveAuthDomain = GetEffectiveCustomAuthDomain(logFallback: true, configuredAuthDomain);
@@ -693,7 +696,7 @@ public partial class GameLauncher : IGameLauncher
             throw;
         }
 
-        return (identityToken, sessionToken, authPlayerName);
+        return (identityToken, sessionToken, authPlayerName, null);
     }
 
     private void EnsureOfficialAccountIsAvailable(string? accountOwnerId)
@@ -791,10 +794,9 @@ public partial class GameLauncher : IGameLauncher
     }
 
     /// <summary>
-    /// Restores the execute permission on the client binary, because directory
-    /// moves and binary rewrites can drop the Unix executable bit
+    /// Ensures the file has execute permission on Unix.
     /// </summary>
-    private static void EnsureClientExecutableOnUnix(string executable)
+    private static void EnsureExecutableOnUnix(string executable)
     {
         if (OperatingSystem.IsWindows() || !File.Exists(executable))
             return;
@@ -814,7 +816,7 @@ public partial class GameLauncher : IGameLauncher
         }
         catch (Exception exception)
         {
-            Logger.Warning("Game", $"Failed to ensure the client executable permission: {exception.Message}");
+            Logger.Warning("Game", $"Failed to set execute permission on '{executable}': {exception.Message}");
         }
     }
 
@@ -1146,21 +1148,18 @@ public partial class GameLauncher : IGameLauncher
         string userName = Environment.GetEnvironmentVariable("USER") ?? Environment.UserName;
         string clientDir = Path.Combine(versionPath, "Client");
 
-        string scriptContent = $@"#!/bin/bash
+        string scriptContent = $@"#!/usr/bin/env bash
 # Launch script generated by Hyprism
-# Uses env to set a clean environment before launching game
 
 # Set LD_LIBRARY_PATH to include Client directory for shared libraries
 CLIENT_DIR=""{clientDir}""
 
 {BuildGpuEnvLines()}{BuildDualAuthEnvLines(isOfficialProfile, onlineMode, configuredAuthDomain, localNode)}
 {BuildUserJavaEnvLines()}
-# Build env args for a clean process environment
+# Override selected environment variables for the game
 ENV_ARGS=()
 ENV_ARGS+=(HOME=""{homeDir}"")
 ENV_ARGS+=(USER=""{userName}"")
-ENV_ARGS+=(PATH=""/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin"")
-ENV_ARGS+=(SHELL=""/bin/zsh"")
 ENV_ARGS+=(TMPDIR=""{Path.GetTempPath().TrimEnd('/')}"")
 ENV_ARGS+=(LD_LIBRARY_PATH=""$CLIENT_DIR:$LD_LIBRARY_PATH"")
 
@@ -1168,6 +1167,7 @@ ENV_ARGS+=(LD_LIBRARY_PATH=""$CLIENT_DIR:$LD_LIBRARY_PATH"")
 COMBINED_JAVA_TOOL_OPTIONS=
 if [[ -n ""$DUALAUTH_JAVA_TOOL_OPTIONS"" ]]; then
     COMBINED_JAVA_TOOL_OPTIONS=""$DUALAUTH_JAVA_TOOL_OPTIONS""
+    ENV_ARGS+=(""DUALAUTH_LOGGING_ENABLED=false"")
 fi
 if [[ -n ""$USER_JAVA_TOOL_OPTIONS"" ]]; then
     if [[ -n ""$COMBINED_JAVA_TOOL_OPTIONS"" ]]; then
@@ -1191,22 +1191,18 @@ fi
 [[ -n ""$DUALAUTH_TRUST_ALL"" ]] && ENV_ARGS+=(""HYTALE_TRUST_ALL_ISSUERS=$DUALAUTH_TRUST_ALL"")
 [[ -n ""$DUALAUTH_TRUST_OFFICIAL"" ]] && ENV_ARGS+=(""HYTALE_TRUST_OFFICIAL=$DUALAUTH_TRUST_OFFICIAL"")
 {BuildCustomEnvLines()}
-exec env ""${{ENV_ARGS[@]}}"" ""{executable}"" {argsString}
+GAME_WRAPPER=()
+if [[ -n ""$HYPRISM_GAME_WRAPPER"" ]]; then
+    GAME_WRAPPER+=(""$HYPRISM_GAME_WRAPPER"")
+fi
+exec env ""${{ENV_ARGS[@]}}"" ""${{GAME_WRAPPER[@]}}"" ""{executable}"" {argsString}
 ";
         File.WriteAllText(launchScript, scriptContent);
-
-        using var chmod = Process.Start(new ProcessStartInfo
-        {
-            FileName = "/bin/chmod",
-            Arguments = $"+x \"{launchScript}\"",
-            UseShellExecute = false,
-            CreateNoWindow = true
-        });
-        chmod?.WaitForExit();
+        EnsureExecutableOnUnix(launchScript);
 
         var startInfo = new ProcessStartInfo
         {
-            FileName = "/bin/bash",
+            FileName = "bash",
             WorkingDirectory = workingDir,
             UseShellExecute = false,
             CreateNoWindow = true,

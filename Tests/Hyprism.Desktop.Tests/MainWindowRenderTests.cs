@@ -689,10 +689,9 @@ public sealed class MainWindowRenderTests
             () => view.Classes.Contains("compact") &&
                   view.FindControl<Border>("CompactProfilesToolbar")!.IsEffectivelyVisible,
             "compact profiles detail to open");
-        var compactProfileTranslation = Assert.IsType<TranslateTransform>(
-            view.FindControl<Grid>("ProfileMain")!.RenderTransform);
+        var compactProfileTranslation = Assert.IsType<TranslateTransform>(profileMain.RenderTransform);
         await WaitForConditionAsync(
-            () => Math.Abs(compactProfileTranslation.X) < 0.01,
+            () => !HorizontalPageSlide.For(profileMain).IsMoving && Math.Abs(compactProfileTranslation.X) < 0.01,
             "compact profile detail to finish opening");
         Dispatcher.UIThread.RunJobs();
         Assert.Contains("compact", view.Classes);
@@ -781,7 +780,7 @@ public sealed class MainWindowRenderTests
         Assert.True(wizard.IsVisible);
         Assert.False(view.FindControl<Grid>("ProfileOverview")!.IsVisible);
         await WaitForConditionAsync(
-            () => Math.Abs(compactProfileTranslation.X) < 0.01 && wizard.IsEffectivelyVisible,
+            () => !HorizontalPageSlide.For(profileMain).IsMoving && Math.Abs(compactProfileTranslation.X) < 0.01 && wizard.IsEffectivelyVisible,
             "compact profile creator to open");
         Dispatcher.UIThread.RunJobs();
         Assert.True(viewModel.IsCreationVisible);
@@ -1168,7 +1167,8 @@ public sealed class MainWindowRenderTests
             },
             Mock.Of<IExternalUriLauncher>());
 
-        await article.LoadImagesAsync(client, CancellationToken.None);
+        foreach (var block in article.Blocks)
+            await block.LoadImageAsync(client, TestContext.Current.CancellationToken);
 
         Assert.True(article.Blocks[0].HasImage);
         Assert.NotNull(Assert.Single(article.Blocks[1].InlineImages).Image);
@@ -1181,7 +1181,7 @@ public sealed class MainWindowRenderTests
     }
 
     [AvaloniaFact]
-    public async Task ArticleRenderingYieldsToInputBeforeRevealingStableContent()
+    public async Task ArticlePublishesBlocksOnceAndYieldsToInputBeforeRevealingContent()
     {
         using var article = new NewsArticleViewModel(
             new NewsArticleResponse
@@ -1205,35 +1205,23 @@ public sealed class MainWindowRenderTests
             },
             Mock.Of<IExternalUriLauncher>());
         var changes = new List<NotifyCollectionChangedEventArgs>();
-        var blocksWhenInputRan = -1;
+        var inputRan = false;
         article.RenderedBlocks.CollectionChanged += (_, args) =>
         {
             changes.Add(args);
-            if (args.Action == NotifyCollectionChangedAction.Add && blocksWhenInputRan < 0)
-            {
-                Dispatcher.UIThread.Post(
-                    () => blocksWhenInputRan = article.RenderedBlocks.Count,
-                    DispatcherPriority.Input);
-            }
+            Dispatcher.UIThread.Post(() => inputRan = true, DispatcherPriority.Input);
         };
-        var blocksWhenRevealed = -1;
 
         await article.PrepareForDisplayAsync(
-            CancellationToken.None,
+            TestContext.Current.CancellationToken,
             () =>
             {
-                blocksWhenRevealed = article.RenderedBlocks.Count;
+                Assert.True(inputRan);
+                Assert.Equal(article.Blocks, article.RenderedBlocks);
                 return Task.CompletedTask;
             });
 
-        Assert.Equal(article.Blocks.Count, article.RenderedBlocks.Count);
-        var additions = changes
-            .Where(change => change.Action == NotifyCollectionChangedAction.Add)
-            .ToArray();
-        Assert.Equal([4, 4, 4, 4, 4, 4, 1], additions
-            .Select(change => change.NewItems!.Count));
-        Assert.Equal(4, blocksWhenInputRan);
-        Assert.Equal(25, blocksWhenRevealed);
+        Assert.Equal(NotifyCollectionChangedAction.Reset, Assert.Single(changes).Action);
     }
 
     [AvaloniaTheory]
@@ -1343,12 +1331,12 @@ public sealed class MainWindowRenderTests
         }
 
         var expectedPrimaryActionWidth = compact ? 170 : 150;
-        var instancesContentTranslation = Assert.IsType<TranslateTransform>(
-            instancesView.FindControl<Grid>("InstancesContent")!.RenderTransform);
+        var instancesContent = instancesView.FindControl<Grid>("InstancesContent")!;
+        var instancesContentTranslation = Assert.IsType<TranslateTransform>(instancesContent.RenderTransform);
         await WaitForConditionAsync(
             () => primaryAction.IsEffectivelyVisible &&
                   Math.Abs(primaryAction.Bounds.Width - expectedPrimaryActionWidth) <= 0.5 &&
-                  Math.Abs(instancesContentTranslation.X) <= 0.01,
+                  Math.Abs(instancesContentTranslation.X) <= 0.01 && !HorizontalPageSlide.For(instancesContent).IsMoving,
             "managed instance action layout to settle");
 
         var initialActionPoint = primaryAction.TranslatePoint(
@@ -1714,7 +1702,7 @@ public sealed class MainWindowRenderTests
             InlineImages = [media],
             Nodes = [node]
         };
-        Dispatcher.UIThread.RunJobs();
+        control.Measure(new Size(820, double.PositiveInfinity));
 
         var inline = Assert.IsType<InlineUIContainer>(Assert.Single(control.Inlines!));
         var image = Assert.IsType<Image>(inline.Child);
@@ -1892,12 +1880,10 @@ public sealed class MainWindowRenderTests
                 ]
             }
         ]));
-        var item = Assert.Single(block.ListItems);
-        var control = new NewsRichTextBlock { Nodes = item.Nodes };
-        Dispatcher.UIThread.RunJobs();
+        var control = new NewsRichTextBlock { Nodes = block.Nodes };
+        control.Measure(new Size(820, double.PositiveInfinity));
 
-        Assert.NotNull(control.Inlines);
-        Assert.Equal("Compact patch note.", Assert.IsType<Run>(Assert.Single(control.Inlines!)).Text);
+        Assert.Equal("Compact patch note.", control.Text);
 
         block.Dispose();
     }
@@ -1928,7 +1914,7 @@ public sealed class MainWindowRenderTests
                 }
             ]
         };
-        Dispatcher.UIThread.RunJobs();
+        control.Measure(new Size(820, double.PositiveInfinity));
 
         var plainText = Assert.IsType<Run>(control.Inlines![0]);
         var link = Assert.IsType<Run>(control.Inlines[1]);
@@ -2122,7 +2108,6 @@ public sealed class MainWindowRenderTests
         Dispatcher.UIThread.RunJobs();
 
         Assert.True(viewModel.IsNewsArticleBodyPreparing);
-        Assert.False(viewModel.IsNewsArticleBodyVisible);
         var bodySkeleton = articleHost.GetVisualDescendants()
             .OfType<StackPanel>()
             .Single(panel => panel.Name == "ArticleBodySkeleton");
@@ -2145,12 +2130,12 @@ public sealed class MainWindowRenderTests
         Dispatcher.UIThread.RunJobs();
         Assert.True(viewModel.IsNewsArticleBodySkeletonVisible);
         Assert.True(viewModel.IsNewsArticleBodySkeletonFadingOut);
-        Assert.False(viewModel.IsNewsArticleBodyVisible);
+        Assert.True(viewModel.IsNewsArticleBodyVisible);
 
         await bodySkeletonHidden.Task.WaitAsync(TimeSpan.FromSeconds(2));
         Dispatcher.UIThread.RunJobs();
         Assert.False(viewModel.IsNewsArticleBodySkeletonVisible);
-        Assert.False(viewModel.IsNewsArticleBodyVisible);
+        Assert.True(viewModel.IsNewsArticleBodyVisible);
 
         await openTask;
         Dispatcher.UIThread.RunJobs();
@@ -2427,8 +2412,11 @@ public sealed class MainWindowRenderTests
         var center = viewer.TranslatePoint(new Point(160, 110), window);
         Assert.NotNull(center);
 
+        double? offsetDuringInput = null;
+        window.AddHandler(InputElement.PointerWheelChangedEvent, (_, _) => offsetDuringInput = viewer.Offset.Y,
+            RoutingStrategies.Bubble, handledEventsToo: true);
         window.MouseWheel(center!.Value, new Vector(0, -1), RawInputModifiers.None);
-        Assert.Equal(0, viewer.Offset.Y);
+        Assert.Equal(0, offsetDuringInput);
         await WaitForConditionAsync(
             () => viewer.Offset.Y > 0,
             "smooth scrolling after a wheel event");
@@ -2442,6 +2430,16 @@ public sealed class MainWindowRenderTests
             "smooth scrolling after a precision touchpad delta");
         Dispatcher.UIThread.RunJobs();
         Assert.True(viewer.Offset.Y > afterMouseWheel);
+
+        window.MouseWheel(center.Value, new Vector(0, -1), RawInputModifiers.None);
+        window.MouseWheel(center.Value, new Vector(0, -1), RawInputModifiers.None);
+        await WaitForConditionAsync(() => viewer.Offset.Y == 3.25 * 92, "all wheel steps to finish");
+
+        window.MouseWheel(center.Value, new Vector(0, -1), RawInputModifiers.None);
+        viewer.Offset = new Vector(0, 40);
+        window.CaptureRenderedFrame()?.Dispose();
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(40, viewer.Offset.Y);
 
         window.MouseDown(center.Value, MouseButton.Middle);
         Dispatcher.UIThread.RunJobs();
@@ -2786,6 +2784,7 @@ public sealed class MainWindowRenderTests
                 ]
             });
 
+        using var httpClient = new HttpClient(new TinyPngHandler());
         using var viewModel = new MainWindowViewModel(
             instances.Object,
             profile.Object,
@@ -2797,7 +2796,7 @@ public sealed class MainWindowRenderTests
             settings.Object,
             news.Object,
             uriLauncher.Object,
-            new HttpClient(),
+            httpClient,
             new StringLocalizer("en-US"),
             null,
             github.Object);
@@ -3378,7 +3377,7 @@ public sealed class MainWindowRenderTests
             var instanceCreatorOpened = WaitForAvaloniaPropertyAsync(
                 instanceContentTranslation,
                 TranslateTransform.XProperty,
-                () => instanceContentTranslation.X == 0,
+                () => instanceContentTranslation.X == 0 && !HorizontalPageSlide.For(instancesContent).IsMoving,
                 "compact instance creator to finish opening");
             addInstanceRow.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             var instanceCreatorScreen = instancesView.FindControl<Border>("InstanceCreatorScreen");
@@ -3413,7 +3412,7 @@ public sealed class MainWindowRenderTests
             var instanceContentOpened = WaitForAvaloniaPropertyAsync(
                 instanceContentTranslation,
                 TranslateTransform.XProperty,
-                () => instanceContentTranslation.X == 0,
+                () => instanceContentTranslation.X == 0 && !HorizontalPageSlide.For(instancesContent).IsMoving,
                 "compact instance content to finish opening");
             instanceButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await instanceContentOpened;
@@ -3762,7 +3761,7 @@ public sealed class MainWindowRenderTests
         Assert.Equal("PRE-RELEASE PATCH NOTES (UPDATE 7)", viewModel.SelectedNewsArticle?.Title);
         var selectedArticle = viewModel.SelectedNewsArticle!;
         Assert.False(viewModel.IsNewsArticleSkeletonVisible);
-        Assert.Equal(7, viewModel.SelectedNewsArticle?.Blocks.Count);
+        Assert.Equal(9, selectedArticle.Blocks.Count);
         Assert.Equal(selectedArticle.Blocks.Count, selectedArticle.RenderedBlocks.Count);
         Assert.Equal(
             "Hytale Team  ·  Game Update  ·  World Design  ·  05 Aug 2026",
@@ -3803,13 +3802,13 @@ public sealed class MainWindowRenderTests
             () => articleBody.Opacity >= 0.99,
             "news article reveal animation");
         Assert.Contains("revealed", articleBody.Classes);
-        Assert.NotNull(articleBody.Transitions);
+        Assert.NotNull(PageFade.GetTransition(articleBody));
         Assert.InRange(articleBody.Opacity, 0.99, 1);
-        Assert.Empty(articleBody.GetVisualDescendants().OfType<VirtualizingStackPanel>());
+        Assert.Single(articleBody.GetVisualDescendants().OfType<NewsArticlePanel>());
         Assert.InRange(
             articleBody.GetVisualDescendants().OfType<NewsRichTextBlock>().Count(),
-            6,
-            10);
+            1,
+            selectedArticle.Blocks.Count);
         var articleScrollViewer = activeArticleHost.GetVisualDescendants()
             .OfType<ScrollViewer>()
             .Single(scrollViewer => scrollViewer.Classes.Contains("newsArticleScroll"));
@@ -3931,14 +3930,21 @@ public sealed class MainWindowRenderTests
             0,
             Assert.IsAssignableFrom<ISolidColorBrush>(originalButton.Background).Color.A);
         Assert.NotNull(originalButton.Transitions);
+        var articleItems = articleBody.GetVisualDescendants().OfType<NewsArticleItemsControl>().First();
+        void ShowBlock(string kind, int occurrence = 0)
+        {
+            var block = selectedArticle.Blocks.Where(b => b.Kind == kind).ElementAt(occurrence);
+            articleItems.ScrollIntoView(block);
+            window.UpdateLayout();
+        }
+        ShowBlock("heading");
         var contentHeading = activeArticleHost.GetVisualDescendants()
             .OfType<NewsRichTextBlock>()
             .Single(control => control.IsEffectivelyVisible &&
                                control.Classes.Contains("articleHeading"));
         Assert.True(double.IsNaN(contentHeading.LineHeight));
-        Assert.Contains(
-            contentHeading.Inlines!.OfType<Run>(),
-            run => run.Text == "Creative Gameplay Quality");
+        Assert.Equal("Creative Gameplay Quality", contentHeading.Text ?? contentHeading.Inlines?.Text);
+        ShowBlock("paragraph", 1);
         var inlineCode = activeArticleHost.GetVisualDescendants()
             .OfType<Border>()
             .First(border =>
@@ -3949,6 +3955,7 @@ public sealed class MainWindowRenderTests
         Assert.Contains("JetBrains Mono", inlineCodeText.FontFamily.Name);
         Assert.Equal(18, inlineCodeText.LineHeight);
         Assert.Equal(new CornerRadius(6), inlineCode.CornerRadius);
+        ShowBlock("code-block");
         var blockCode = activeArticleHost.GetVisualDescendants()
             .OfType<Border>()
             .First(border =>
@@ -3966,6 +3973,7 @@ public sealed class MainWindowRenderTests
             textBlock => textBlock.IsEffectivelyVisible &&
                          textBlock.Text == "A closer look at the world and its creatures.");
 
+        ShowBlock("details");
         var detailsButton = activeArticleHost.GetVisualDescendants()
             .OfType<Button>()
             .Single(button => button.IsEffectivelyVisible &&
@@ -4028,23 +4036,22 @@ public sealed class MainWindowRenderTests
         }
         Assert.DoesNotContain(
             activeArticleHost.GetVisualDescendants().OfType<NewsRichTextBlock>(),
-            control => control.Inlines?.OfType<Run>().Any(run =>
-                           run.Text == "Hidden implementation notes.") == true);
+            control => (control.Text ?? control.Inlines?.Text) == "Hidden implementation notes.");
         detailsButton.Command!.Execute(detailsButton.CommandParameter);
         Dispatcher.UIThread.RunJobs();
         Assert.True(detailsBlock.IsDetailsExpanded);
         Assert.Contains(
             activeArticleHost.GetVisualDescendants().OfType<NewsRichTextBlock>(),
             control => control.IsEffectivelyVisible &&
-                       control.Inlines?.OfType<Run>().Any(run =>
-                           run.Text == "Hidden implementation notes.") == true);
+                       (control.Text ?? control.Inlines?.Text) == "Hidden implementation notes.");
 
+        ShowBlock("blockquote");
         var quote = activeArticleHost.GetVisualDescendants()
             .OfType<Border>()
             .Single(border => border.Classes.Contains("articleQuote") && border.IsVisible);
         var quoteText = quote.GetVisualDescendants().OfType<NewsRichTextBlock>().Single();
-        Assert.NotNull(quoteText.Inlines);
-        Assert.IsNotType<LineBreak>(quoteText.Inlines!.Last());
+        Assert.Equal("Every world tells a story.", quoteText.Text ?? quoteText.Inlines?.Text);
+        ShowBlock("paragraph");
         var articleText = activeArticleHost.GetVisualDescendants()
             .OfType<NewsRichTextBlock>()
             .Single(control => control.IsEffectivelyVisible &&
@@ -4058,36 +4065,6 @@ public sealed class MainWindowRenderTests
             Assert.Single(articleLink.TextDecorations!).Stroke);
         Assert.Equal(Color.Parse("#8AB8EF"), articleLinkForeground.Color);
         Assert.Equal(0, articleLinkUnderline.Opacity);
-
-        var linkedListText = activeArticleHost.GetVisualDescendants()
-            .OfType<NewsRichTextBlock>()
-            .Single(control => control.IsEffectivelyVisible &&
-                control.Inlines?.OfType<Run>().Any(run =>
-                    run.Text == "https://hytalemodding.dev/") == true);
-        var linkedListRuns = linkedListText.Inlines!.OfType<Run>().ToArray();
-        var linkedListLinkIndex = Array.FindIndex(linkedListRuns, run =>
-            run.Text == "https://hytalemodding.dev/");
-        Assert.True(linkedListLinkIndex > 0);
-        Assert.EndsWith(" ", linkedListRuns[linkedListLinkIndex - 1].Text);
-        Assert.DoesNotContain(linkedListText.Inlines!, inline => inline is InlineUIContainer);
-        var parentListText = activeArticleHost.GetVisualDescendants()
-            .OfType<NewsRichTextBlock>()
-            .Single(control => control.IsEffectivelyVisible &&
-                control.Inlines?.OfType<Run>().Any(run =>
-                    run.Text == "Customize items further") == true);
-        var parentListPoint = parentListText.TranslatePoint(default, activeArticleHost);
-        var nestedListPoint = linkedListText.TranslatePoint(default, activeArticleHost);
-        Assert.NotNull(parentListPoint);
-        Assert.NotNull(nestedListPoint);
-        Assert.True(nestedListPoint!.Value.X >= parentListPoint!.Value.X + 28);
-
-        var nestedListRow = Assert.IsType<Grid>(linkedListText.Parent);
-        var nestedMarker = nestedListRow.Children
-            .OfType<Avalonia.Controls.Shapes.Ellipse>()
-            .Single(ellipse => ellipse.IsVisible);
-        Assert.Equal(5, nestedMarker.Width);
-        Assert.Equal(5, nestedMarker.Height);
-        Assert.Equal(new Thickness(1, 11.5, 0, 0), nestedMarker.Margin);
 
         var linkStart = 0;
         foreach (var inline in articleInlines)
@@ -4129,6 +4106,31 @@ public sealed class MainWindowRenderTests
                 It.IsAny<CancellationToken>()),
             Times.Once);
 
+        ShowBlock("list-item", 1);
+        var linkedListText = activeArticleHost.GetVisualDescendants()
+            .OfType<NewsRichTextBlock>()
+            .Single(control => control.IsEffectivelyVisible &&
+                control.Inlines?.OfType<Run>().Any(run =>
+                    run.Text == "https://hytalemodding.dev/") == true);
+        var linkedListRuns = linkedListText.Inlines!.OfType<Run>().ToArray();
+        var linkedListLinkIndex = Array.FindIndex(linkedListRuns, run =>
+            run.Text == "https://hytalemodding.dev/");
+        Assert.True(linkedListLinkIndex > 0);
+        Assert.EndsWith(" ", linkedListRuns[linkedListLinkIndex - 1].Text);
+        Assert.DoesNotContain(linkedListText.Inlines!, inline => inline is InlineUIContainer);
+        var parentListText = activeArticleHost.GetVisualDescendants()
+            .OfType<NewsRichTextBlock>()
+            .Single(control => control.IsEffectivelyVisible &&
+                (control.Text ?? control.Inlines?.Text) == "Customize items further");
+        var parentListPoint = parentListText.TranslatePoint(new Point(parentListText.Padding.Left, 0), activeArticleHost);
+        var nestedListPoint = linkedListText.TranslatePoint(new Point(linkedListText.Padding.Left, 0), activeArticleHost);
+        Assert.NotNull(parentListPoint);
+        Assert.NotNull(nestedListPoint);
+        Assert.True(nestedListPoint!.Value.X >= parentListPoint!.Value.X + 28);
+
+        Assert.NotNull(linkedListText.BulletBrush);
+        Assert.Equal(28, linkedListText.Padding.Left);
+
         var nestedLinkRun = linkedListRuns[linkedListLinkIndex];
         var nestedUnderline = Assert.IsType<SolidColorBrush>(
             Assert.Single(nestedLinkRun.TextDecorations!).Stroke);
@@ -4138,7 +4140,7 @@ public sealed class MainWindowRenderTests
         var nestedLinkBounds = linkedListText.TextLayout.HitTestTextPosition(nestedLinkStart);
         var nestedLinkPoint = linkedListText.TranslatePoint(
             new Point(
-                nestedLinkBounds.X + Math.Min(4, nestedLinkBounds.Width / 2),
+                linkedListText.Padding.Left + nestedLinkBounds.X + Math.Min(4, nestedLinkBounds.Width / 2),
                 nestedLinkBounds.Y + nestedLinkBounds.Height / 2),
             window);
         Assert.NotNull(nestedLinkPoint);
@@ -4170,7 +4172,7 @@ public sealed class MainWindowRenderTests
         var policyLinkBounds = linkedListText.TextLayout.HitTestTextPosition(policyLinkStart);
         var policyLinkPoint = linkedListText.TranslatePoint(
             new Point(
-                policyLinkBounds.X + Math.Min(4, policyLinkBounds.Width / 2),
+                linkedListText.Padding.Left + policyLinkBounds.X + Math.Min(4, policyLinkBounds.Width / 2),
                 policyLinkBounds.Y + policyLinkBounds.Height / 2),
             window);
         Assert.NotNull(policyLinkPoint);
@@ -4226,11 +4228,9 @@ public sealed class MainWindowRenderTests
             };
             viewModel.PropertyChanged += readerVisibilityObserver;
             var switchTask = nextNewsItem.OpenCommand.ExecuteAsync(null);
-            Dispatcher.UIThread.RunJobs();
 
             Assert.True(viewModel.IsNewsArticleVisible);
             Assert.True(viewModel.IsNewsArticleBodySkeletonVisible);
-            Assert.False(viewModel.IsNewsArticleBodyVisible);
             Assert.Equal(nextNewsItem.Title, viewModel.NewsArticleDisplayTitle);
             Assert.NotNull(viewModel.SelectedNewsArticle);
             Assert.True(activeArticleHost.GetVisualDescendants()
@@ -4837,7 +4837,7 @@ public sealed class MainWindowRenderTests
             window.MouseDown(categoryPoint!.Value, MouseButton.Left);
             window.MouseUp(categoryPoint.Value, MouseButton.Left);
             await WaitForConditionAsync(
-                () => settingsMain.IsHitTestVisible &&
+                () => settingsMain.IsHitTestVisible && !HorizontalPageSlide.For(settingsMain).IsMoving &&
                       Math.Abs(settingsMainTranslation.X) < 0.01 &&
                       compactSettingsTitle!.IsEffectivelyVisible,
                 "compact settings content to open");
@@ -4866,7 +4866,8 @@ public sealed class MainWindowRenderTests
             window.MouseDown(categoryPoint.Value, MouseButton.Left);
             window.MouseUp(categoryPoint.Value, MouseButton.Left);
             await WaitForConditionAsync(
-                () => settingsMain.IsHitTestVisible && Math.Abs(settingsMainTranslation.X) < 0.01,
+                () => settingsMain.IsHitTestVisible && !HorizontalPageSlide.For(settingsMain).IsMoving &&
+                      Math.Abs(settingsMainTranslation.X) < 0.01,
                 "compact settings content to reopen");
             Dispatcher.UIThread.RunJobs();
             Assert.True(settingsMain.IsHitTestVisible);
@@ -5108,7 +5109,8 @@ public sealed class MainWindowRenderTests
             aboutCategoryButton.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
             var compactAboutTranslation = Assert.IsType<TranslateTransform>(settingsMain.RenderTransform);
             await WaitForConditionAsync(
-                () => settingsMain.IsHitTestVisible && Math.Abs(compactAboutTranslation.X) < 0.01,
+                () => settingsMain.IsHitTestVisible && !HorizontalPageSlide.For(settingsMain).IsMoving &&
+                      Math.Abs(compactAboutTranslation.X) < 0.01,
                 "compact About settings content to open");
             settingsScroll.ScrollToHome();
             Dispatcher.UIThread.RunJobs();

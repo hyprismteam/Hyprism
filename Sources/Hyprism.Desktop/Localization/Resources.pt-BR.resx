@@ -1590,6 +1590,9 @@ Você pode precisar reinstalar o jogo se trocar de unidade</value>
   <data name="profiles.wizard.createFailed" xml:space="preserve">
     <value>Falha ao criar o perfil. Por favor, tente novamente</value>
   </data>
+  <data name="profiles.hytaleSessionExpired" xml:space="preserve">
+    <value>Sessão do Hytale expirada</value>
+  </data>
   <data name="profiles.wizard.loginHytale" xml:space="preserve">
     <value>Entrar</value>
   </data>
@@ -2498,6 +2501,9 @@ Você pode precisar reinstalar o jogo se trocar de unidade</value>
   </data>
   <data name="instances.newInstanceHint" xml:space="preserve">
     <value>Escolha um ramo e versão do jogo para sua nova instância</value>
+  </data>
+  <data name="instances.hytaleSignInRequired" xml:space="preserve">
+    <value>Sua sessão do Hytale expirou. Abra Perfis e entre novamente para carregar as versões oficiais.</value>
   </data>
   <data name="instances.noDownloadSourcesHint" xml:space="preserve">
     <value>Para baixar o jogo, adicione um espelho em Configurações → Downloads ou entre na conta Hytale que comprou o jogo</value>

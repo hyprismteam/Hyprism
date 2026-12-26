@@ -96,6 +96,7 @@ public sealed partial class ModCatalogItemViewModel(
 
     public bool ShowsIcon => Icon is not null;
     public bool ShowsAuthorAvatar => AuthorAvatar is not null;
+    internal bool ImagesRequested { get; set; }
 
     public void SetDependencies(IReadOnlyList<ModDependency> dependencies)
     {

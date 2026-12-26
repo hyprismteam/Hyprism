@@ -1,6 +1,8 @@
 // Copyright (C) 2026 Hyprism Launcher
 // SPDX-License-Identifier: GPL-3.0-only
 
+using System.Text.Json.Serialization;
+
 namespace Hyprism.Desktop.Screens.News;
 
 /// <summary>A news item returned from the launcher news API or Hytale blog feed</summary>
@@ -86,6 +88,10 @@ public sealed class NewsContentNode
     /// Optional renderer hint for inline media, for example "emote" or "sticker".
     /// </summary>
     public string? ImagePresentation { get; set; }
+
+    /// <summary>Width divided by height, when the article declares both image dimensions.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? ImageAspectRatio { get; set; }
 
     /// <summary>Heading level from 1 through 6</summary>
     public int? Level { get; set; }

@@ -142,6 +142,7 @@ public static class InstancePackageService
                     .Select(path => (Source: path, Relative: Path.GetRelativePath(instancePath, path)
                         .Replace(Path.DirectorySeparatorChar, '/')))
                     .Where(file => !file.Relative.Equals("Meta.json", StringComparison.OrdinalIgnoreCase))
+                    .Where(file => !file.Relative.StartsWith(GameBuildStore.InstallDirectory + "/", StringComparison.OrdinalIgnoreCase))
                     .Where(file => Includes(kind, file.Relative))
                     .OrderBy(file => file.Relative, StringComparer.Ordinal)
                     .ToArray();

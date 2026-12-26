@@ -509,6 +509,7 @@ public partial class InstanceRepository : IInstanceRepository
         {
             string normalizedBranch = LauncherUtilities.NormalizeVersionType(branch);
             string versionPath = ResolveInstancePath(normalizedBranch, versionNumber, true);
+            var meta = GetInstanceMeta(versionPath);
 
             if (Directory.Exists(versionPath))
             {
@@ -516,6 +517,8 @@ public partial class InstanceRepository : IInstanceRepository
             }
 
             SyncInstancesWithConfig();
+            if (meta is not null)
+                PruneUnusedBuild(meta.Branch, meta.InstalledVersion);
             return true;
         }
         catch (Exception ex)
@@ -549,15 +552,35 @@ public partial class InstanceRepository : IInstanceRepository
                     !string.Equals(instance.Id, instanceId, StringComparison.OrdinalIgnoreCase));
             }
 
+            var meta = GetInstanceMeta(versionPath);
             Directory.Delete(versionPath, true);
 
             SyncInstancesWithConfig();
+            if (meta is not null)
+                PruneUnusedBuild(meta.Branch, meta.InstalledVersion);
             return true;
         }
         catch (Exception ex)
         {
             Logger.Error("Game", $"Error deleting game by id: {ex.Message}");
             return false;
+        }
+    }
+
+    private void PruneUnusedBuild(string branch, int build)
+    {
+        if (build <= 0)
+            return;
+
+        try
+        {
+            using var installLock = ExclusiveFileLock.TryAcquire(GameBuildStore.GetLockPath(_appDir));
+            if (installLock is not null)
+                new GameBuildStore(GetInstanceRoot()).RemoveUnusedBuild(branch, build, this);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Logger.Warning("Download", $"Could not prune the unused {branch} v{build} build: {ex.Message}");
         }
     }
 
@@ -1409,6 +1432,9 @@ public partial class InstanceRepository : IInstanceRepository
 
             var normalizedBranch = LauncherUtilities.NormalizeVersionType(branch);
             var currentBranch = LauncherUtilities.NormalizeVersionType(meta.Branch);
+            if (GameBuildStore.HasPendingPlacement(instancePath))
+                return false;
+
             var currentInstalledVersion = meta.InstalledVersion;
             var hasInstalledGame = currentInstalledVersion > 0 && IsClientPresent(instancePath);
 
@@ -1465,6 +1491,8 @@ public partial class InstanceRepository : IInstanceRepository
 
             var mode = canUsePatch ? "patch" : "full-download";
             Logger.Success("InstanceRepository", $"Changed instance {instanceId} to {normalizedBranch} v{version} (mode={mode})");
+            if (!canUsePatch)
+                PruneUnusedBuild(currentBranch, currentInstalledVersion);
             RaiseInstancesChanged();
             return true;
         }
@@ -1506,6 +1534,9 @@ public partial class InstanceRepository : IInstanceRepository
             cancellationToken.ThrowIfCancellationRequested();
             if (!IsClientPresent(tempDir))
                 throw new InvalidDataException("The PWR build must contain the full game client for this platform");
+            var installDirectory = Path.Combine(tempDir, GameBuildStore.InstallDirectory);
+            if (Directory.Exists(installDirectory))
+                Directory.Delete(installDirectory, recursive: true);
 
             var meta = new InstanceMeta
             {
@@ -1592,6 +1623,9 @@ public partial class InstanceRepository : IInstanceRepository
             }
             foreach (var dir in Directory.GetDirectories(tempDir))
             {
+                if (Path.GetFileName(dir).Equals(GameBuildStore.InstallDirectory, StringComparison.OrdinalIgnoreCase))
+                    continue;
+
                 var destDir = Path.Combine(targetPath, Path.GetFileName(dir));
                 if (Directory.Exists(destDir)) Directory.Delete(destDir, true);
                 Directory.Move(dir, destDir);

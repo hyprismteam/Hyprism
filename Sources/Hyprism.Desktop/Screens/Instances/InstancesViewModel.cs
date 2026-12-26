@@ -10,6 +10,7 @@ using CommunityToolkit.Mvvm.Input;
 using Hyprism.Desktop.Controls;
 using Hyprism.Desktop.Localization;
 using Hyprism.Desktop.Platform;
+using Hyprism.Core.Accounts;
 using Hyprism.Core.Application.Ports;
 using Hyprism.Core.Application.Progress;
 using Hyprism.Core.Game;
@@ -38,6 +39,7 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
     private readonly IExternalUriLauncher _uriLauncher;
     private readonly IFilePicker? _filePicker;
     private readonly IGameVersionCatalog? _versionCatalog;
+    private readonly IHytaleAuthenticator? _authenticator;
     private readonly IModManager? _modManager;
     private readonly IGameConsoleService? _gameConsole;
     private readonly LogSessionPaths? _logSession;
@@ -92,6 +94,7 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
     private int _modCatalogPage;
     private string _modCatalogLoadedQuery = string.Empty;
     private int _modCatalogSearchVersion;
+    private readonly SemaphoreSlim _modCatalogImageLoadGate = new(4, 4);
     private CancellationTokenSource _modIconsCancellation = new();
     private CancellationTokenSource _modDependencyIconsCancellation = new();
     private CancellationTokenSource _modPreviewImageCancellation = new();
@@ -263,10 +266,12 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanCreateInstance))]
+    [NotifyPropertyChangedFor(nameof(ShowVersionSignInHint))]
     private bool _isInstanceVersionsLoading;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanCreateInstance))]
+    [NotifyPropertyChangedFor(nameof(ShowVersionSignInHint))]
     private InstanceVersionItemViewModel? _selectedNewInstanceVersion;
 
     [ObservableProperty]
@@ -469,7 +474,8 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
         IModManager? modManager = null,
         RemoteImageCache? remoteImageCache = null,
         IGameConsoleService? gameConsole = null,
-        LogSessionPaths? logSession = null)
+        LogSessionPaths? logSession = null,
+        IHytaleAuthenticator? authenticator = null)
     {
         _instances = instances;
         _gameLaunchCoordinator = gameLaunchCoordinator;
@@ -479,6 +485,7 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
         _uriLauncher = uriLauncher;
         _filePicker = filePicker;
         _versionCatalog = versionCatalog;
+        _authenticator = authenticator;
         _modManager = modManager;
         _gameConsole = gameConsole;
         _logSession = logSession;
@@ -486,6 +493,8 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
         _remoteImageCache = remoteImageCache;
         _localizer = localizer;
         _localizer.LanguageChanged += ApplyLanguage;
+        if (_authenticator is not null)
+            _authenticator.SessionStateChanged += OnOfficialSessionStateChanged;
 
         _progress.DownloadProgressChanged += OnDownloadProgressChanged;
         _progress.OperationErrorOccurred += OnOperationErrorOccurred;
@@ -539,7 +548,10 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
     public string NewInstanceHint => _localizer["instances.newInstanceHint"];
     public string CreateInstanceHint => _localizer["instances.createInstanceHint"];
     public string NoDownloadSourcesTitle => _localizer["onboarding.warning.title"];
-    public string NoDownloadSourcesHint => _localizer["instances.noDownloadSourcesHint"];
+    public string NoDownloadSourcesHint => OfficialSignInRequired
+        ? VersionSignInHint
+        : _localizer["instances.noDownloadSourcesHint"];
+    public string VersionSignInHint => _localizer["instances.hytaleSignInRequired"];
     public string InstanceBranchHint => _localizer["instances.branchHint"];
     public string InstanceVersionHint => _localizer["instances.versionHint"];
     public string CancelLabel => _localizer["common.cancel"];
@@ -743,12 +755,25 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
     public bool HasInstances => AllInstances.Count > 0;
     public bool HasDownloadSources => _versionCatalog?.HasDownloadSources() ?? true;
     public bool HasNoDownloadSources => !HasDownloadSources;
+    public bool ShowDownloadChoiceSignInHint => HasNoDownloadSources && OfficialSignInRequired;
+    public bool ShowVersionSignInHint => !IsInstanceVersionsLoading && SelectedNewInstanceVersion is null &&
+        OfficialSignInRequired;
+    private bool OfficialSignInRequired => _authenticator?.RequiresSignIn() == true;
 
     public void RefreshDownloadSourceAvailability()
     {
         OnPropertyChanged(nameof(HasDownloadSources));
         OnPropertyChanged(nameof(HasNoDownloadSources));
+        OnPropertyChanged(nameof(NoDownloadSourcesHint));
+        OnPropertyChanged(nameof(ShowDownloadChoiceSignInHint));
+        OnPropertyChanged(nameof(ShowVersionSignInHint));
     }
+
+    private void OnOfficialSessionStateChanged() => Dispatcher.UIThread.Post(() =>
+    {
+        if (Volatile.Read(ref _isDisposed) == 0)
+            RefreshDownloadSourceAvailability();
+    });
     public bool HasSelectedInstance => _selectedInstance is not null;
     public bool HasManagedInstance => _managedInstance is not null;
     public bool HasAvailableInstanceVersions => AvailableInstanceVersions.Count > 0;
@@ -1309,6 +1334,7 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
         IsModCatalogPreviewFilesSkeletonVisible = true;
         IsModCatalogPreviewFilesSkeletonFadingOut = false;
         IsModCatalogPreviewFilesContentVisible = false;
+        RequestCatalogModImages(item);
         BeginModCatalogPreviewImagePreload(item, previewVersion);
 
         try
@@ -1813,41 +1839,31 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
         }, token);
     }
 
-    private void FetchCatalogModIcons(IEnumerable<ModCatalogItemViewModel> items)
+    internal void RequestCatalogModImages(ModCatalogItemViewModel item)
     {
-        if (_remoteImageCache is null)
+        if (_remoteImageCache is null || item.ImagesRequested || Volatile.Read(ref _isDisposed) != 0)
             return;
 
-        var token = _modIconsCancellation.Token;
-        var targets = items
-            .Where(item =>
-                (!string.IsNullOrWhiteSpace(item.IconUrl) && item.Icon is null) ||
-                (!string.IsNullOrWhiteSpace(item.AuthorAvatarUrl) && item.AuthorAvatar is null))
-            .ToList();
-        if (targets.Count == 0)
+        var loadIcon = !string.IsNullOrWhiteSpace(item.IconUrl) && item.Icon is null;
+        var loadAvatar = !string.IsNullOrWhiteSpace(item.AuthorAvatarUrl) && item.AuthorAvatar is null;
+        if (!loadIcon && !loadAvatar)
             return;
 
-        _ = Parallel.ForEachAsync(
-            targets,
-            new ParallelOptions
+        item.ImagesRequested = true;
+        var cancellationToken = _modIconsCancellation.Token;
+        _ = Task.Run(async () =>
+        {
+            try
             {
-                CancellationToken = token,
-                MaxDegreeOfParallelism = 4
-            },
-            async (item, cancellationToken) =>
-            {
+                await _modCatalogImageLoadGate.WaitAsync(cancellationToken).ConfigureAwait(false);
                 try
                 {
-                    var iconTask = item.Icon is null
-                        ? RemoteBitmapLoader.LoadAsync(
-                            item.IconUrl,
-                            112,
-                            _httpClient,
-                            cancellationToken,
-                            _remoteImageCache,
-                            "mods")
+                    var iconTask = loadIcon
+                        ? RemoteBitmapLoader.LoadAsync(item.IconUrl, 112, _httpClient, cancellationToken, _remoteImageCache, "mods")
                         : Task.FromResult<Bitmap?>(null);
-                    var avatarTask = LoadCatalogAuthorAvatarAsync(item, cancellationToken);
+                    var avatarTask = loadAvatar
+                        ? RemoteBitmapLoader.LoadAsync(item.AuthorAvatarUrl, 48, _httpClient, cancellationToken, _remoteImageCache, "mod-authors")
+                        : Task.FromResult<Bitmap?>(null);
                     await Task.WhenAll(iconTask, avatarTask).ConfigureAwait(false);
 
                     var icon = await iconTask.ConfigureAwait(false);
@@ -1859,7 +1875,7 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
                         return;
                     }
 
-                    Dispatcher.UIThread.Post(() =>
+                    await Dispatcher.UIThread.InvokeAsync(() =>
                     {
                         if (cancellationToken.IsCancellationRequested ||
                             !ModCatalogItems.Contains(item))
@@ -1873,15 +1889,17 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
                             item.Icon = icon;
                         if (authorAvatar is not null)
                             item.AuthorAvatar = authorAvatar;
-                    });
+                    }, DispatcherPriority.Background);
                 }
-                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                finally
                 {
+                    _modCatalogImageLoadGate.Release();
                 }
-                catch
-                {
-                }
-            });
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+            }
+        }, cancellationToken);
     }
 
     private void FetchCatalogDependencyIcons(
@@ -1943,23 +1961,6 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
                     Logger.Debug("InstancesViewModel", $"Could not load dependency icon: {ex.Message}");
                 }
             });
-    }
-
-    private async Task<Bitmap?> LoadCatalogAuthorAvatarAsync(
-        ModCatalogItemViewModel item,
-        CancellationToken cancellationToken)
-    {
-        if (item.AuthorAvatar is not null)
-            return null;
-
-        return await RemoteBitmapLoader.LoadAsync(
-                item.AuthorAvatarUrl,
-                48,
-                _httpClient,
-                cancellationToken,
-                _remoteImageCache,
-                "mod-authors")
-            .ConfigureAwait(false);
     }
 
     private async Task MoveModCatalogPreviewScreenshotAsync(int offset)
@@ -3491,6 +3492,9 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
         var instanceId = _managedInstance.Id;
         var source = SelectedModCatalogSource?.Value ?? "curseforge";
         var searchVersion = append ? _modCatalogSearchVersion : ++_modCatalogSearchVersion;
+        bool IsCurrentSearch() => Volatile.Read(ref _isDisposed) == 0 &&
+            searchVersion == _modCatalogSearchVersion &&
+            string.Equals(_managedInstance?.Id, instanceId, StringComparison.Ordinal);
         if (append)
             IsLoadingMoreModCatalog = true;
         else
@@ -3516,17 +3520,21 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
                     categories, sortField, 1)
                 : await _modManager.SearchModsAsync(query.Trim(), page, ModCatalogPageSize,
                     categories, sortField, 1);
-            if (searchVersion != _modCatalogSearchVersion ||
-                !string.Equals(_managedInstance?.Id, instanceId, StringComparison.Ordinal))
+            if (!IsCurrentSearch())
                 return;
 
-            var instancePath = _instances.GetInstancePathById(instanceId);
-            var installed = string.IsNullOrWhiteSpace(instancePath)
-                ? []
-                : _modManager.GetInstanceInstalledMods(instancePath);
-            _modCatalogGameVersion = string.IsNullOrWhiteSpace(instancePath)
-                ? null
-                : ModCompatibilityEvaluator.DetectInstanceGameVersion(instancePath);
+            var (installed, gameVersion) = await Task.Run(() =>
+            {
+                var instancePath = _instances.GetInstancePathById(instanceId);
+                return string.IsNullOrWhiteSpace(instancePath)
+                    ? (new List<InstalledMod>(), null)
+                    : (_modManager.GetInstanceInstalledMods(instancePath),
+                        ModCompatibilityEvaluator.DetectInstanceGameVersion(instancePath));
+            });
+            if (!IsCurrentSearch())
+                return;
+
+            _modCatalogGameVersion = gameVersion;
             OnPropertyChanged(nameof(ModCatalogGameVersionLabel));
             var items = result.Mods.Select(mod =>
             {
@@ -3591,13 +3599,12 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
             _modCatalogPage = page;
             HasMoreModCatalog = result.HasMore ??
                 (page * ModCatalogPageSize + result.Mods.Count < result.TotalCount && result.Mods.Count > 0);
-            FetchCatalogModIcons(items);
             NotifyInstanceContentCollectionsChanged();
             NotifyCatalogSelectionChanged();
         }
         catch (Exception ex)
         {
-            if (searchVersion == _modCatalogSearchVersion)
+            if (IsCurrentSearch())
                 InstanceContentError = ex.Message;
         }
         finally
@@ -4262,6 +4269,8 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
         _managedInstanceActionTimer.Tick -= OnManagedInstanceActionTimerTick;
         if (_gameConsole is not null)
             _gameConsole.LineReceived -= OnConsoleLineReceived;
+        if (_authenticator is not null)
+            _authenticator.SessionStateChanged -= OnOfficialSessionStateChanged;
         UnsubscribeInstalledModItems();
         RestartModIconFetch();
         _modIconsCancellation.Dispose();

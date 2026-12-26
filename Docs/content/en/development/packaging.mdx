@@ -5,7 +5,7 @@ description: Platform publishers, CI workflows, artifact targets, and release ve
 
 # Packaging and releases
 
-`Packaging/` contains the maintained release entry points. Each publisher creates packages from one self-contained publish containing the Hyprism Launcher and the separate Local Node apphost
+`Packaging/` contains the maintained release entry points for the Hyprism Launcher and separate Local Node apphost. The native publishers build their packages from a self-contained .NET publish.
 
 The Desktop project keeps `Hyprism.Desktop` as its assembly identity for Avalonia resource URIs. Ordinary `dotnet build`, `dotnet run`, and `dotnet publish` use the SDK's default apphost name, `Hyprism.Desktop` (`Hyprism.Desktop.exe` on Windows)
 
@@ -34,11 +34,11 @@ The `all` target builds DEB, RPM, AppImage, Flatpak, and tar.xz artifacts. Build
 
 AppImage tooling can be selected with `--appimagetool` or `APPIMAGETOOL`. Flatpak exports and bundles use the `stable` branch
 
-The Flatpak bundle currently uses Avalonia's X11 backend through XWayland, so its manifest grants `--socket=x11` and does not grant the conditional `fallback-x11` or native `wayland` sockets. This keeps KDE Plasma Wayland launches working until native Wayland is enabled in the desktop host
+The Flatpak manifest grants access to the X11 socket. The launcher uses XWayland in Flatpak on Wayland desktops.
 
 Linux packages preserve the source artwork from `logo.svg` and publish it in a square SVG viewport required by application icon validators
 
-## Nix
+## Nix {/* #nix */}
 
 The repository contains a flake for the native `x86_64-linux` package. Install Nix with flakes enabled, then build or run Hyprism from the repository root or from a release tag
 
@@ -50,9 +50,11 @@ nix run ./Packaging/linux/flake#hyprism
 
 The flake pins nixpkgs and restores NuGet dependencies from `Packaging/linux/flake/nix/deps.json`. Update that file when .NET package references change
 
-The package exposes `hyprism` as its stable command name and includes both the `Hyprism Launcher` and separate `Hyprism.LocalNode` executables in the result
+The package exposes `hyprism` as its stable command name. The `Hyprism Launcher` and `Hyprism.LocalNode` executables share the .NET 10 runtime with ASP.NET Core from the flake. The package wrapper sets `HYPRISM_BUTLER_PATH` by default to the Butler executable from nixpkgs.
 
-Nix stores the result in `/nix/store`; the `--output` option applies only to native package targets
+On NixOS, the launcher and its child processes run in a Filesystem Hierarchy Standard (FHS) environment provided by `buildFHSEnv`. It supplies a fallback font and the conventional library paths used by the downloaded Hytale client and its Java runtime. The wrapper uses Bubblewrap and requires unprivileged user namespaces.
+
+Nix stores the result in `/nix/store`. The `--output` option applies only to native package targets.
 
 To regenerate the NuGet dependency lockfile, build the helper exposed by the package and run it with the lockfile path
 

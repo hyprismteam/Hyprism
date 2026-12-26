@@ -9,8 +9,6 @@ using Avalonia.Controls.Documents;
 using Avalonia.Data;
 using Avalonia.Input;
 using Avalonia.Media;
-using Avalonia.Threading;
-using Hyprism.Desktop.Platform;
 
 namespace Hyprism.Desktop.Screens.News;
 
@@ -25,14 +23,13 @@ public sealed class NewsRichTextBlock : TextBlock
     private LinkInline? _hoveredLink;
     private LinkInline? _pressedLink;
     private int _textPosition;
-    private bool _rebuildScheduled;
-    private int _rebuildGeneration;
+    private bool _needsRebuild = true;
     private Color LinkColor => ThemeColor("ArticleLinkBrush", Color.Parse("#8AB8EF"));
     private Color LinkHoverColor => ThemeColor("ArticleLinkHoverBrush", Color.Parse("#B2D0F5"));
 
     public NewsRichTextBlock()
     {
-        ActualThemeVariantChanged += (_, _) => ScheduleRebuild();
+        ActualThemeVariantChanged += (_, _) => RefreshThemeColors();
     }
 
     public static readonly StyledProperty<IReadOnlyList<NewsContentNode>?> NodesProperty =
@@ -45,11 +42,20 @@ public sealed class NewsRichTextBlock : TextBlock
     public static readonly StyledProperty<ICommand?> LinkCommandProperty =
         AvaloniaProperty.Register<NewsRichTextBlock, ICommand?>(nameof(LinkCommand));
 
+    public static readonly StyledProperty<IBrush?> BulletBrushProperty =
+        AvaloniaProperty.Register<NewsRichTextBlock, IBrush?>(nameof(BulletBrush));
+
+    public IBrush? BulletBrush
+    {
+        get => GetValue(BulletBrushProperty);
+        set => SetValue(BulletBrushProperty, value);
+    }
+
     static NewsRichTextBlock()
     {
-        NodesProperty.Changed.AddClassHandler<NewsRichTextBlock>((control, _) => control.ScheduleRebuild());
-        InlineImagesProperty.Changed.AddClassHandler<NewsRichTextBlock>((control, _) => control.ScheduleRebuild());
-        LinkCommandProperty.Changed.AddClassHandler<NewsRichTextBlock>((control, _) => control.ScheduleRebuild());
+        AffectsRender<NewsRichTextBlock>(BulletBrushProperty);
+        NodesProperty.Changed.AddClassHandler<NewsRichTextBlock>((control, _) => control.InvalidateContent());
+        InlineImagesProperty.Changed.AddClassHandler<NewsRichTextBlock>((control, _) => control.InvalidateContent());
     }
 
     public IReadOnlyList<NewsContentNode>? Nodes
@@ -70,37 +76,50 @@ public sealed class NewsRichTextBlock : TextBlock
         set => SetValue(LinkCommandProperty, value);
     }
 
-    private void ScheduleRebuild()
+    private void InvalidateContent()
     {
-        if (_rebuildScheduled)
-            return;
-
-        _rebuildScheduled = true;
-        var generation = _rebuildGeneration;
-        Dispatcher.UIThread.Post(() =>
-        {
-            if (generation != _rebuildGeneration)
-                return;
-
-            _rebuildScheduled = false;
-            Rebuild();
-        }, DispatcherPriority.Background);
+        _needsRebuild = true;
+        InvalidateMeasure();
     }
 
-    internal void RefreshThemeColors() => ScheduleRebuild();
+    internal void RefreshThemeColors() => InvalidateContent();
 
-    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    protected override void RenderTextLayout(DrawingContext context, Point origin)
     {
-        _rebuildGeneration++;
-        _rebuildScheduled = false;
-        base.OnDetachedFromVisualTree(e);
+        if (BulletBrush is { } brush)
+            context.DrawEllipse(brush, null, new Point(3.5, origin.Y + LineHeight / 2), 2.5, 2.5);
+        base.RenderTextLayout(context, origin);
+    }
+
+    protected override Size MeasureOverride(Size availableSize)
+    {
+        if (_needsRebuild)
+        {
+            _needsRebuild = false;
+            Rebuild();
+        }
+        return base.MeasureOverride(availableSize);
     }
 
     private void Rebuild()
     {
         SetHoveredLink(null);
+        _pressedLink = null;
         _links.Clear();
         _textPosition = 0;
+        var plainText = Nodes switch
+        {
+            [{ Kind: "text", Text: var text }] => text,
+            [{ Kind: "paragraph", Children: [{ Kind: "text", Text: var text }] }] => text,
+            _ => null
+        };
+        if (plainText is not null)
+        {
+            Text = plainText;
+            return;
+        }
+
+        Text = null;
         var inlines = new InlineCollection();
         if (Nodes is not null)
         {

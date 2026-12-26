@@ -5,7 +5,7 @@ description: Платформенные пакеты, CI, целевые арт�
 
 # Упаковка и релизы
 
-`Packaging/` содержит поддерживаемые точки входа релизной сборки. Каждый сценарий создает пакеты из одного автономного publish с Hyprism Launcher и отдельным apphost Local Node
+`Packaging/` содержит точки входа релизной сборки Hyprism Launcher и отдельного исполняемого файла Local Node. Нативные сценарии создают пакеты из автономной публикации .NET.
 
 Проект Desktop сохраняет `Hyprism.Desktop` как assembly identity для URI ресурсов Avalonia. Обычные `dotnet build`, `dotnet run` и `dotnet publish` используют стандартное имя apphost от SDK: `Hyprism.Desktop` (`Hyprism.Desktop.exe` в Windows)
 
@@ -34,11 +34,11 @@ description: Платформенные пакеты, CI, целевые арт�
 
 Инструмент AppImage можно задать через `--appimagetool` или `APPIMAGETOOL`. Экспорт Flatpak и bundle используют ветку `stable`
 
-Flatpak сейчас использует бэкенд Avalonia X11 через XWayland, поэтому его манифест выдаёт `--socket=x11` и не выдаёт условный `fallback-x11` или нативный сокет `wayland`. Это позволяет запускать KDE Plasma Wayland до включения нативного Wayland в настольном хосте
+Манифест Flatpak предоставляет доступ к сокету X11. В сеансах Wayland лаунчер в Flatpak использует XWayland.
 
 Linux-пакеты сохраняют исходный рисунок из `logo.svg` и публикуют его в квадратном SVG viewport, который требуется валидаторам иконок приложений
 
-## Nix
+## Nix {/* #nix */}
 
 Репозиторий содержит flake для нативного пакета `x86_64-linux`. Установите Nix с поддержкой flakes, затем собирайте или запускайте Hyprism из корня репозитория или тега релиза
 
@@ -50,9 +50,11 @@ nix run ./Packaging/linux/flake#hyprism
 
 Flake закрепляет nixpkgs и восстанавливает NuGet-зависимости из `Packaging/linux/flake/nix/deps.json`. Обновляйте этот файл при изменении ссылок на .NET-пакеты
 
-Пакет предоставляет стабильную команду `hyprism` и включает executable `Hyprism Launcher` и отдельный executable `Hyprism.LocalNode` в результате
+Пакет предоставляет стабильную команду `hyprism`. Исполняемые файлы `Hyprism Launcher` и `Hyprism.LocalNode` используют общую среду .NET 10 с ASP.NET Core из flake. Обёртка пакета по умолчанию задаёт в `HYPRISM_BUTLER_PATH` путь к Butler из nixpkgs.
 
-Nix сохраняет результат в `/nix/store`, параметр `--output` относится только к нативным пакетам
+В NixOS лаунчер и его дочерние процессы запускаются в окружении со стандартной иерархией файловой системы (FHS), которое создаёт `buildFHSEnv`. В нём доступны запасной шрифт и обычные пути к библиотекам Linux, которые используют загружаемые клиент Hytale и Java. Обёртка использует Bubblewrap и требует непривилегированных пространств имён пользователей.
+
+Nix сохраняет результат в `/nix/store`. Параметр `--output` относится только к нативным пакетам.
 
 Чтобы пересоздать lockfile NuGet-зависимостей, соберите служебный скрипт пакета и запустите его с путем к lockfile
 

@@ -91,9 +91,11 @@ Overloads of `IModManager` with a source parameter search, read project files, a
 
 `LoginAsync` completes the loopback HTTP response before continuing with token exchange, so the browser can render the callback page while the launcher finishes authentication
 
-Switching profiles reloads the current session. Version discovery may request a valid session from any official profile, while game launch uses the selected profile. Do not confuse download authorization with active player identity
+Switching profiles reloads the current session. Version discovery may request a valid session from any official profile, while game launch uses the selected profile. The catalog offers cached official builds only while official credentials are available.
 
-Never log or copy access, refresh, identity, or game-session tokens into UI diagnostics. Official account concurrency is coordinated by `OfficialLaunchGate` and the persistent process registry
+When OAuth returns `invalid_grant`, the authenticator removes the affected saved credentials and leaves the profile available for sign-in. Transient network and server failures preserve saved credentials. Hosts can use `IHytaleAuthenticator.RequiresSignIn` to read the sign-in state after restart and subscribe to `SessionStateChanged` to refresh it when stored credentials change. Dispatch that event onto the host's UI thread where applicable.
+
+Keep access, refresh, identity, and game-session tokens out of UI diagnostics. A file lock guards official authentication and registration in the persistent process registry.
 
 ## Desktop-only services
 

@@ -63,13 +63,9 @@ SPDX-License-Identifier: GPL-3.0-only
   </UserControl.Resources>
 
           <Grid x:Name="InstanceHubScreen" RowDefinitions="Auto,*">
-            <Grid.Transitions>
-              <Transitions>
-                <DoubleTransition Property="Opacity" Duration="0:0:0.18">
-                  <DoubleTransition.Easing><easing:CubicEaseInOut /></DoubleTransition.Easing>
-                </DoubleTransition>
-              </Transitions>
-            </Grid.Transitions>
+            <controls:PageFade.Transition>
+              <DoubleTransition Duration="0:0:0.18" Easing="CubicEaseInOut" />
+            </controls:PageFade.Transition>
             <Grid.RenderTransform>
               <TranslateTransform>
                 <TranslateTransform.Transitions>

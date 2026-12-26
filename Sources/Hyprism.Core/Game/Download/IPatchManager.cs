@@ -12,7 +12,7 @@ public interface IPatchManager
     /// Applies differential patches from installedVersion to the selected target version.
     /// Downloads and applies patch files sequentially to update the game
     /// </summary>
-    /// <param name="versionPath">The path to the game version directory</param>
+    /// <param name="versionPath">A private writable game directory prepared for Butler. The directory must contain no shared hard links.</param>
     /// <param name="branch">The game branch ("release" or "pre-release")</param>
     /// <param name="installedVersion">The currently installed version number</param>
     /// <param name="targetVersion">The target version number to update to</param>

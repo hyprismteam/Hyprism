@@ -78,7 +78,7 @@ public class HytaleVersionSource : IVersionSource
     /// </summary>
     private bool HasAnyOfficialProfile()
     {
-        if (_authService.CurrentSession != null)
+        if (!string.IsNullOrWhiteSpace(_authService.CurrentSession?.RefreshToken))
             return true;
 
         var profiles = _profiles.GetProfiles();
@@ -89,7 +89,7 @@ public class HytaleVersionSource : IVersionSource
         {
             var profileDir = LauncherUtilities.GetProfileFolderPath(_appDir, profile, createIfMissing: false, migrateLegacyByName: true);
             var sessionPath = TokenStore.GetSessionFilePath(profileDir, _appDir);
-            if (File.Exists(sessionPath))
+            if (!string.IsNullOrWhiteSpace(TokenStore.Load(sessionPath)?.RefreshToken))
                 return true;
         }
 
@@ -253,7 +253,7 @@ public class HytaleVersionSource : IVersionSource
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             cts.CancelAfter(TimeSpan.FromSeconds(30));
 
-            var response = await _httpClient.SendAsync(request, cts.Token);
+            using var response = await _httpClient.SendAsync(request, cts.Token);
 
             if (response.StatusCode == HttpStatusCode.Unauthorized ||
                 response.StatusCode == HttpStatusCode.Forbidden)
@@ -431,20 +431,24 @@ public class HytaleVersionSource : IVersionSource
         Func<string, Task<T?>> apiCall,
         CancellationToken ct = default) where T : class
     {
+        string? rejectedAccessToken = null;
         for (int attempt = 0; attempt < MaxAuthRetries; attempt++)
         {
             ct.ThrowIfCancellationRequested();
 
-            var session = await _authService.GetValidOfficialSessionAsync(ct);
+            var session = rejectedAccessToken is null
+                ? await _authService.GetValidOfficialSessionAsync(ct)
+                : await _authService.RefreshOfficialSessionAsync(rejectedAccessToken, ct);
             if (session == null)
             {
                 Logger.Debug("HytaleSource", "No valid Hytale session available from any official profile");
                 return default;
             }
 
+            var accessToken = session.AccessToken;
             try
             {
-                return await apiCall(session.AccessToken);
+                return await apiCall(accessToken);
             }
             catch (HytaleAuthExpiredException ex)
             {
@@ -452,10 +456,7 @@ public class HytaleVersionSource : IVersionSource
                 {
                     Logger.Warning("HytaleSource", $"Auth error ({ex.Message}), forcing token refresh (attempt {attempt + 1}/{MaxAuthRetries})...");
 
-                    ct.ThrowIfCancellationRequested();
-
-                    await _authService.ForceRefreshAsync();
-
+                    rejectedAccessToken = accessToken;
                     ClearCache();
                 }
                 else

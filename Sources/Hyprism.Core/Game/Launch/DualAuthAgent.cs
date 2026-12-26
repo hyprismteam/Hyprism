@@ -362,6 +362,8 @@ public static class DualAuthAgent
         var env = new Dictionary<string, string>
         {
             ["JAVA_TOOL_OPTIONS"] = $"-javaagent:\"{agentPath}\"",
+            // The client consumes singleplayer progress and readiness markers from server stdout.
+            ["DUALAUTH_LOGGING_ENABLED"] = "false",
 
             ["HYTALE_AUTH_DOMAIN"] = authDomain,
             ["HYTALE_TRUST_ALL_ISSUERS"] = "true",
@@ -392,6 +394,7 @@ public static class DualAuthAgent
     {
         return $@"# DualAuth Agent Configuration
 export JAVA_TOOL_OPTIONS=""-javaagent:{agentPath}""
+export DUALAUTH_LOGGING_ENABLED=false
 export HYTALE_AUTH_DOMAIN=""{authDomain}""
 export HYTALE_TRUST_ALL_ISSUERS=""true""
 export HYTALE_TRUST_OFFICIAL=""{(trustOfficialIssuers ? "true" : "false")}""

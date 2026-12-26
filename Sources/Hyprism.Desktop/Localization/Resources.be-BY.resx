@@ -1632,6 +1632,9 @@ SPDX-License-Identifier: GPL-3.0-only
   <data name="profiles.wizard.createFailed" xml:space="preserve">
     <value>Не ўдалося стварыць профіль. Калі ласка, паспрабуйце яшчэ раз</value>
   </data>
+  <data name="profiles.hytaleSessionExpired" xml:space="preserve">
+    <value>Сесія Hytale скончылася</value>
+  </data>
   <data name="profiles.wizard.loginHytale" xml:space="preserve">
     <value>Увайсці</value>
   </data>
@@ -2540,6 +2543,9 @@ SPDX-License-Identifier: GPL-3.0-only
   </data>
   <data name="instances.newInstanceHint" xml:space="preserve">
     <value>Выберыце галіну і версію гульні для новага экзэмпляра</value>
+  </data>
+  <data name="instances.hytaleSignInRequired" xml:space="preserve">
+    <value>Тэрмін дзеяння сесіі Hytale скончыўся. Адкрыйце «Профілі» і ўвайдзіце зноў, каб загрузіць афіцыйныя версіі.</value>
   </data>
   <data name="instances.noDownloadSourcesHint" xml:space="preserve">
     <value>Каб спампаваць гульню, дадайце люстэрка ў Налады → Загрузкі або ўвайдзіце ў акаўнт Hytale, на якім набыта гульня</value>

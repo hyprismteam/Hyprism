@@ -11,7 +11,7 @@ Desktop is the Avalonia application host. It composes Core services, provides na
 
 | Location | Responsibility |
 | --- | --- |
-| `Program.cs` | Service registrations, renderer configuration, application entry point |
+| `Program.cs` | Service registrations, windowing and renderer configuration, application entry point |
 | `App.axaml` and `App.axaml.cs` | Resources, window creation, startup and shutdown |
 | `Shell` | Main window, navigation, startup overlay, account presentation, and screen composition |
 | `Screens/Instances` | Instance lifecycle, selection, launch activity, mods, catalog, worlds, console state, and instance view |
@@ -24,6 +24,8 @@ Desktop is the Avalonia application host. It composes Core services, provides na
 | `Localization` | Resource strings and runtime language selection |
 
 ## Window chrome
+
+On Linux, Avalonia tries native Wayland first and falls back to X11 when it cannot initialize the Wayland backend.
 
 The shell uses Avalonia 12's [WindowDrawnDecorations](https://docs.avaloniaui.net/controls/primitives/windowdrawndecorations) model. The main window extends its client area into the decoration region. Windows selects `WindowDecorations="Full"` so native DWM state transitions and snap behavior remain available, while [WindowDecorations.axaml](../../../../Sources/Hyprism.Desktop/Shell/WindowDecorations.axaml) replaces Avalonia's default drawn decoration content
 
@@ -79,7 +81,9 @@ App-owned scroll hosts use `SmoothScrollViewer`, so mouse-wheel and precision-to
 
 ## Network presentation
 
-News and GitHub clients use the shared HTTP identity. Parsed news lives in `Cache/News`; encoded remote images live in `Cache/Images`. Article text is prepared before image decoding, and decoded article bitmaps are released when the article closes
+News and GitHub clients use the shared HTTP identity. Parsed news lives in `Cache/News`. The disk cache at `Cache/Images` stores encoded news images, mod icons, and mod author avatars. The in-memory cache shares their pending loads and releases the encoded bytes after each load completes.
+
+News articles and mod discovery load images for items the scrolling view realizes. The reader releases decoded images when the article closes. Mod discovery keeps decoded images with the current results so they can be reused while scrolling and opening mod details.
 
 `RemoteBitmapLoader` is shared by screens that display images. It validates remote URLs, uses `RemoteImageCache` when available, and decodes bitmaps away from the Avalonia dispatcher
 

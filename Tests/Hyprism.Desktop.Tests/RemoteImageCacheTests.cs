@@ -10,8 +10,11 @@ namespace Hyprism.Desktop.Tests;
 
 public sealed class RemoteImageCacheTests
 {
-    [Fact]
-    public async Task EncodedImagesSurviveLauncherRestartInDiskCache()
+    [Theory]
+    [InlineData("news", "News")]
+    [InlineData("mods", "Mods")]
+    [InlineData("mod-authors", "Mod-authors")]
+    public async Task EncodedImagesAreReusedFromDiskAcrossRequestsAndRestarts(string category, string directoryName)
     {
         var appDirectory = Path.Combine(
             Path.GetTempPath(),
@@ -19,30 +22,22 @@ public sealed class RemoteImageCacheTests
 
         try
         {
+            var ct = TestContext.Current.CancellationToken;
+            var imageDirectory = Path.Combine(appDirectory, "Cache", "Images", directoryName);
+            const string url = "https://cdn.example.com/cover.png";
             var onlineHandler = new ImageHandler([1, 2, 3, 4]);
             using (var onlineClient = new HttpClient(onlineHandler))
             {
                 var cache = new RemoteImageCache(
                     onlineClient,
                     new AppPathConfiguration(appDirectory));
-                Assert.Equal(
-                    [1, 2, 3, 4],
-                    await cache.GetBytesAsync(
-                        "https://cdn.example.com/cover.png",
-                        "news",
-                        TestContext.Current.CancellationToken));
-                Assert.Equal(
-                    [1, 2, 3, 4],
-                    await cache.GetBytesAsync(
-                        "https://cdn.example.com/cover.png",
-                        "news",
-                        TestContext.Current.CancellationToken));
+                Assert.Equal([1, 2, 3, 4], await cache.GetBytesAsync(url, category, ct));
+                var file = Assert.Single(Directory.EnumerateFiles(imageDirectory, "*.bin"));
+                await File.WriteAllBytesAsync(file, new byte[] { 4, 3, 2, 1 }, ct);
+                Assert.Equal([4, 3, 2, 1], await cache.GetBytesAsync(url, category, ct));
             }
 
             Assert.Equal(1, onlineHandler.Requests);
-            Assert.Single(Directory.EnumerateFiles(
-                Path.Combine(appDirectory, "Cache", "Images", "News"),
-                "*.bin"));
 
             var offlineHandler = new ImageHandler(null);
             using var offlineClient = new HttpClient(offlineHandler);
@@ -50,12 +45,7 @@ public sealed class RemoteImageCacheTests
                 offlineClient,
                 new AppPathConfiguration(appDirectory));
 
-            Assert.Equal(
-                [1, 2, 3, 4],
-                await restartedCache.GetBytesAsync(
-                    "https://cdn.example.com/cover.png",
-                    "news",
-                    TestContext.Current.CancellationToken));
+            Assert.Equal([4, 3, 2, 1], await restartedCache.GetBytesAsync(url, category, ct));
             Assert.Equal(0, offlineHandler.Requests);
         }
         finally

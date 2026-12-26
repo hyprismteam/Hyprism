@@ -35,7 +35,9 @@ internal static class MainWindowViewModelFactory
         string language = "en-US",
         bool emptyInstances = false,
         string? instancePath = null,
-        IModManager? modManager = null)
+        IModManager? modManager = null,
+        IHytaleAuthenticator? authenticator = null,
+        RemoteImageCache? remoteImageCache = null)
     {
         var progress = new Mock<IProgressReporter>();
         var instances = new Mock<IInstanceRepository>();
@@ -256,7 +258,9 @@ internal static class MainWindowViewModelFactory
             mirrorCatalog: mirrorCatalog,
             versionCatalog: versionCatalog,
             modManager: modManager,
-            gpuProvider: gpuProvider.Object);
+            remoteImageCache: remoteImageCache,
+            gpuProvider: gpuProvider.Object,
+            authenticator: authenticator);
     }
 
     private sealed class TinyPngHandler : HttpMessageHandler

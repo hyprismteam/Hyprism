@@ -58,6 +58,8 @@ internal static class Program
     public static AppBuilder BuildAvaloniaApp()
         => AppBuilder.Configure<App>()
             .UsePlatformDetect()
+            .UseWaylandWithFallback()
+            .With(new WaylandPlatformOptions { AppId = "io.github.hyprismteam.Hyprism" })
 #pragma warning disable AVALONIA_X11_CSD
             .With(new X11PlatformOptions
             {

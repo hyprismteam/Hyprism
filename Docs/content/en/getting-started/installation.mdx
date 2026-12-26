@@ -56,7 +56,7 @@ Nix users can run the flake directly with flakes enabled
 nix run 'github:hyprismteam/Hyprism?dir=Packaging/linux/flake#hyprism'
 ```
 
-The flake currently targets `x86_64-linux`. Use the DMG workflow below on macOS
+The flake targets `x86_64-linux` and supplies .NET 10 with ASP.NET Core and Butler. On NixOS, Hyprism starts in a compatibility environment for the downloaded Hytale client and Java runtime. See [Nix packaging](/development/packaging#nix).
 
 ## Platform notes
 

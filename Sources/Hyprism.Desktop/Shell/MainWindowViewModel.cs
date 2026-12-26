@@ -133,7 +133,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable,
             modManager,
             remoteImageCache,
             gameConsole,
-            logSession);
+            logSession,
+            authenticator);
         Instances.PropertyChanged += OnInstancesPropertyChanged;
 
         UserName = profiles.GetNick();

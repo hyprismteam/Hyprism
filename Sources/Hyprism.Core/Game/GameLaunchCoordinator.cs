@@ -51,7 +51,8 @@ public sealed class GameLaunchCoordinator(
             }
 
             var versionPath = instances.GetInstancePathById(selectedInstance.Id);
-            if (!string.IsNullOrEmpty(versionPath) && !instances.IsClientPresent(versionPath))
+            if (!string.IsNullOrEmpty(versionPath) && !instances.IsClientPresent(versionPath) &&
+                !GameBuildStore.HasPendingPlacement(versionPath))
             {
                 Logger.Warning("Game", $"Instance {selectedInstance.Id} has no game client installed");
                 progress.ReportError(

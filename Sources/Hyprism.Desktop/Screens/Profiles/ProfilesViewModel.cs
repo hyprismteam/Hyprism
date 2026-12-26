@@ -39,6 +39,7 @@ public sealed partial class ProfilesViewModel : ObservableObject, IDisposable
     [NotifyPropertyChangedFor(nameof(CanActivateSelectedProfile))]
     [NotifyPropertyChangedFor(nameof(ActivationLabel))]
     [NotifyPropertyChangedFor(nameof(CanSaveProfile))]
+    [NotifyPropertyChangedFor(nameof(SelectedProfileRequiresSignIn))]
     private ProfileItemViewModel? _selectedProfile;
 
     [ObservableProperty]
@@ -110,6 +111,8 @@ public sealed partial class ProfilesViewModel : ObservableObject, IDisposable
         _authenticator = authenticator;
         _profileRepository.ProfilesChanged += OnProfilesChanged;
         _profileManager.ProfilesChanged += OnProfilesChanged;
+        if (_authenticator is not null)
+            _authenticator.SessionStateChanged += OnSessionStateChanged;
 
         RefreshProfiles();
     }
@@ -121,6 +124,10 @@ public sealed partial class ProfilesViewModel : ObservableObject, IDisposable
     public ProfileItemViewModel? ActiveProfile => Profiles.FirstOrDefault(profile => profile.IsActive);
 
     public bool HasSelectedProfile => SelectedProfile is not null;
+    public bool SelectedProfileRequiresSignIn => SelectedProfile is { IsOfficial: true } selected &&
+        _profileRepository.GetProfiles().FirstOrDefault(profile => profile.Id == selected.Id) is { } profile &&
+        _authenticator?.RequiresSignIn(profile) == true;
+    public string SessionExpiredLabel => _localizer["profiles.hytaleSessionExpired"];
     public bool HasProfiles => Profiles.Count > 0;
     public bool HasNoProfiles => !HasProfiles;
     public bool IsEmptyStateVisible => HasNoProfiles;
@@ -297,7 +304,7 @@ public sealed partial class ProfilesViewModel : ObservableObject, IDisposable
                      nameof(EditNameErrorMessage), nameof(EditUuidErrorMessage),
                      nameof(OfflineNameErrorMessage),
                      nameof(CreateOfflineTitle), nameof(CreateOfflineHint), nameof(AuthenticationTitle),
-                     nameof(AuthenticationHint), nameof(BrowserHint), nameof(SignInLabel),
+                     nameof(AuthenticationHint), nameof(BrowserHint), nameof(SignInLabel), nameof(SessionExpiredLabel),
                      nameof(CreateLabel), nameof(AddLabel),
                      nameof(CancelLabel), nameof(BackLabel), nameof(SaveLabel), nameof(EditLabel), nameof(ProfileEditorTitle),
                      nameof(CopyLabel), nameof(FolderLabel), nameof(DeleteActionLabel), nameof(ActivationLabel), nameof(ActiveLabel), nameof(DeleteLabel),
@@ -388,6 +395,19 @@ public sealed partial class ProfilesViewModel : ObservableObject, IDisposable
         ClearStatus();
         SetCreationStep(ProfileCreationStep.Official);
     }
+
+    [RelayCommand]
+    private void ReconnectOfficialProfile()
+    {
+        BeginOfficialCreation();
+        IsCreationVisible = true;
+    }
+
+    private void OnSessionStateChanged() => Dispatcher.UIThread.Post(() =>
+    {
+        if (!_disposed)
+            OnPropertyChanged(nameof(SelectedProfileRequiresSignIn));
+    });
 
     [RelayCommand]
     private void CancelCreation()
@@ -768,6 +788,8 @@ public sealed partial class ProfilesViewModel : ObservableObject, IDisposable
         _authenticationCancellation?.Cancel();
         _profileRepository.ProfilesChanged -= OnProfilesChanged;
         _profileManager.ProfilesChanged -= OnProfilesChanged;
+        if (_authenticator is not null)
+            _authenticator.SessionStateChanged -= OnSessionStateChanged;
         foreach (var profile in Profiles)
             profile.Dispose();
         Profiles.Clear();

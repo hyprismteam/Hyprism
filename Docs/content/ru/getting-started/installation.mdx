@@ -56,7 +56,7 @@ curl -fsSL https://raw.githubusercontent.com/hyprismteam/Hyprism/main/Scripts/in
 nix run 'github:hyprismteam/Hyprism?dir=Packaging/linux/flake#hyprism'
 ```
 
-Flake сейчас предназначен для `x86_64-linux`. На macOS используйте описанный ниже сценарий с DMG
+Flake предназначен для `x86_64-linux` и включает .NET 10 с ASP.NET Core и Butler. В NixOS Hyprism запускается в окружении совместимости для загружаемых клиента Hytale и Java. См. [упаковку для Nix](/development/packaging#nix).
 
 ## Особенности платформ
 

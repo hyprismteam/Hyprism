@@ -18,8 +18,6 @@ public sealed partial class NewsViewModel : ObservableObject, IDisposable
     private const int NewsPageSize = 8;
     private const int MaximumNewsCount = 30;
     private const int MaximumCachedNewsArticles = 2;
-    private const int CompactArticleAnimationMilliseconds = 300;
-    private const int CompactTransitionMilliseconds = 320;
     private const int ArticleSkeletonDelayMilliseconds = 180;
     private const int ArticleBodySkeletonFadeMilliseconds = 180;
 
@@ -32,14 +30,15 @@ public sealed partial class NewsViewModel : ObservableObject, IDisposable
     private readonly Dictionary<string, NewsArticleViewModel> _articleViewModelCache =
         new(StringComparer.OrdinalIgnoreCase);
     private readonly ObservableRangeCollection<NewsItemViewModel> _latestNews = [];
+    private readonly HashSet<NewsArticleBlockViewModel> _requestedArticleImages = [];
+    private readonly SemaphoreSlim _articleImageLoadGate = new(1, 1);
     private CancellationTokenSource _newsImagesCancellation = new();
     private CancellationTokenSource _articleImagesCancellation = new();
     private CancellationTokenSource _articlePresentationCancellation = new();
-    private CancellationTokenSource _compactNewsTransitionCancellation = new();
     private bool _hasLoadedNews;
     private bool _canLoadMoreNews = true;
     private int _articleLoadVersion;
-    private long _compactNewsTransitionReadyAt;
+    internal Task CompactPageTransition { get; set; } = Task.CompletedTask;
 
     [ObservableProperty]
     private NewsItemViewModel? _featuredNews;
@@ -299,6 +298,9 @@ public sealed partial class NewsViewModel : ObservableObject, IDisposable
         var loadVersion = ++_articleLoadVersion;
         _newsImagesCancellation.Cancel();
         _articleImagesCancellation.Cancel();
+        _articleImagesCancellation.Dispose();
+        _articleImagesCancellation = new CancellationTokenSource();
+        _requestedArticleImages.Clear();
         _articlePresentationCancellation.Cancel();
         IsCompactNewsArticleClosing = false;
         BeginArticleBodyPreparation();
@@ -315,8 +317,7 @@ public sealed partial class NewsViewModel : ObservableObject, IDisposable
 
         if (_articleViewModelCache.TryGetValue(item.Url, out var cachedArticle))
         {
-            // Clear before exposing a cached model so Avalonia never realizes the full
-            // rich tree synchronously during the SelectedNewsArticle binding change.
+            // Present the cached article once the reader is ready for its content.
             cachedArticle.ResetRenderedBlocks();
             SelectedNewsArticle = cachedArticle;
             NotifyNewsStateChanged();
@@ -387,7 +388,7 @@ public sealed partial class NewsViewModel : ObservableObject, IDisposable
 
         // Keep article realization behind the compact detail transition so the first
         // frame only has to animate the already laid out reader shell
-        BeginCompactNewsTransition();
+        _ = TrackCompactNewsTransitionAsync();
         CompactNewsPageIndex = 1;
     }
 
@@ -396,6 +397,7 @@ public sealed partial class NewsViewModel : ObservableObject, IDisposable
     {
         var closeVersion = ++_articleLoadVersion;
         _articleImagesCancellation.Cancel();
+        _requestedArticleImages.Clear();
         _articlePresentationCancellation.Cancel();
         IsNewsArticleScrolled = false;
         IsCompactNewsArticleClosing = IsCompactNewsLayout;
@@ -405,8 +407,7 @@ public sealed partial class NewsViewModel : ObservableObject, IDisposable
 
         if (IsCompactNewsLayout)
         {
-            BeginCompactNewsTransition();
-            await Task.Delay(CompactTransitionMilliseconds);
+            await TrackCompactNewsTransitionAsync();
 
             if (closeVersion != _articleLoadVersion)
                 return;
@@ -441,27 +442,13 @@ public sealed partial class NewsViewModel : ObservableObject, IDisposable
         });
     }
 
-    private void BeginCompactNewsTransition()
+    private async Task TrackCompactNewsTransitionAsync()
     {
-        _compactNewsTransitionCancellation.Cancel();
-        _compactNewsTransitionCancellation.Dispose();
-        _compactNewsTransitionCancellation = new CancellationTokenSource();
-        _compactNewsTransitionReadyAt =
-            Environment.TickCount64 + CompactArticleAnimationMilliseconds;
-        IsCompactNewsTransitionActive = true;
-        _ = CompleteCompactNewsTransitionAsync(_compactNewsTransitionCancellation.Token);
-    }
-
-    private async Task CompleteCompactNewsTransitionAsync(CancellationToken cancellationToken)
-    {
-        try
-        {
-            await Task.Delay(CompactTransitionMilliseconds, cancellationToken).ConfigureAwait(false);
-            Dispatcher.UIThread.Post(() => IsCompactNewsTransitionActive = false);
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-        }
+        var transition = CompactPageTransition;
+        IsCompactNewsTransitionActive = !transition.IsCompleted;
+        await transition;
+        if (ReferenceEquals(transition, CompactPageTransition))
+            IsCompactNewsTransitionActive = false;
     }
 
     public void RestartImageLoading()
@@ -472,15 +459,31 @@ public sealed partial class NewsViewModel : ObservableObject, IDisposable
         _ = LoadNewsImagesAsync(_allNews.ToArray(), _newsImagesCancellation.Token);
     }
 
-    private void RestartArticleImageLoading(NewsArticleViewModel article)
+    internal void RequestArticleBlockImages(NewsArticleBlockViewModel block)
     {
-        _articleImagesCancellation.Cancel();
-        _articleImagesCancellation.Dispose();
-        _articleImagesCancellation = new CancellationTokenSource();
-        _ = article.LoadImagesAsync(
-            _httpClient,
-            _articleImagesCancellation.Token,
-            _remoteImageCache);
+        if (!block.HasRemoteImages || _articleImagesCancellation.IsCancellationRequested ||
+            !_requestedArticleImages.Add(block))
+            return;
+
+        var cancellationToken = _articleImagesCancellation.Token;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await _articleImageLoadGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    await block.LoadImageAsync(_httpClient, cancellationToken, _remoteImageCache).ConfigureAwait(false);
+                }
+                finally
+                {
+                    _articleImageLoadGate.Release();
+                }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+            }
+        }, cancellationToken);
     }
 
     private void CacheArticleViewModel(string url, NewsArticleViewModel article)
@@ -510,15 +513,10 @@ public sealed partial class NewsViewModel : ObservableObject, IDisposable
         _articlePresentationCancellation.Dispose();
         _articlePresentationCancellation = new CancellationTokenSource();
         var cancellationToken = _articlePresentationCancellation.Token;
-        var readyAt = IsCompactNewsLayout
-            ? _compactNewsTransitionReadyAt
-            : 0;
-
         try
         {
-            var remainingDelay = readyAt - Environment.TickCount64;
-            if (remainingDelay > 0)
-                await Task.Delay((int)remainingDelay, cancellationToken).ConfigureAwait(false);
+            if (IsCompactNewsLayout)
+                await CompactPageTransition.WaitAsync(cancellationToken).ConfigureAwait(false);
 
             cancellationToken.ThrowIfCancellationRequested();
             await PrepareArticleForDisplayAsync(
@@ -526,11 +524,6 @@ public sealed partial class NewsViewModel : ObservableObject, IDisposable
                     cancellationToken,
                     () => RevealNewsArticleBodyAsync(cancellationToken))
                 .ConfigureAwait(false);
-            cancellationToken.ThrowIfCancellationRequested();
-            await Dispatcher.UIThread.InvokeAsync(
-                () => RestartArticleImageLoading(article),
-                DispatcherPriority.Background,
-                cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -570,9 +563,11 @@ public sealed partial class NewsViewModel : ObservableObject, IDisposable
 
     private async Task RevealNewsArticleBodyAsync(CancellationToken cancellationToken)
     {
-        await Dispatcher.UIThread.InvokeAsync(
-            () => IsNewsArticleBodySkeletonFadingOut = true,
-            DispatcherPriority.Render);
+        await Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            IsNewsArticleBodySkeletonFadingOut = true;
+            IsNewsArticleBodyVisible = true;
+        }, DispatcherPriority.Render, cancellationToken);
         await Task.Delay(ArticleBodySkeletonFadeMilliseconds, cancellationToken)
             .ConfigureAwait(false);
         await Dispatcher.UIThread.InvokeAsync(() =>
@@ -580,12 +575,6 @@ public sealed partial class NewsViewModel : ObservableObject, IDisposable
             IsNewsArticleBodySkeletonVisible = false;
             IsNewsArticleBodySkeletonFadingOut = false;
         }, DispatcherPriority.Render, cancellationToken);
-
-        await Task.Delay(16, cancellationToken).ConfigureAwait(false);
-        await Dispatcher.UIThread.InvokeAsync(
-            () => IsNewsArticleBodyVisible = true,
-            DispatcherPriority.Render,
-            cancellationToken);
     }
 
     private async Task LoadNewsImagesAsync(
@@ -636,14 +625,14 @@ public sealed partial class NewsViewModel : ObservableObject, IDisposable
 
     public void Dispose()
     {
+        ++_articleLoadVersion;
         _newsImagesCancellation.Cancel();
         _newsImagesCancellation.Dispose();
         _articleImagesCancellation.Cancel();
+        _requestedArticleImages.Clear();
         _articleImagesCancellation.Dispose();
         _articlePresentationCancellation.Cancel();
         _articlePresentationCancellation.Dispose();
-        _compactNewsTransitionCancellation.Cancel();
-        _compactNewsTransitionCancellation.Dispose();
         SelectedNewsArticle = null;
         foreach (var article in _articleViewModelCache.Values)
             article.Dispose();
