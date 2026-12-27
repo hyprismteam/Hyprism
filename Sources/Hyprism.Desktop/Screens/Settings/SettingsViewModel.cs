@@ -2628,6 +2628,9 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     private SettingChoiceViewModel ResolveGpuChoice(string? stored)
     {
         var normalized = stored?.Trim();
+        if (normalized?.StartsWith("pci:", StringComparison.OrdinalIgnoreCase) == true)
+            normalized = "pci:" + GpuLaunchPreference.NormalizePciId(normalized[4..]);
+
         var exact = GpuPreferences.FirstOrDefault(
             choice => string.Equals(choice.Value, normalized, StringComparison.Ordinal));
         if (exact is not null)

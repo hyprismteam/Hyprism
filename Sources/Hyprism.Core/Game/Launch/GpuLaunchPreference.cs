@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Hyprism Launcher
 // SPDX-License-Identifier: GPL-3.0-only
 
-using System.Globalization;
+using System.Text.RegularExpressions;
 using Hyprism.Core.Application.Ports;
 
 namespace Hyprism.Core.Game.Launch;
@@ -28,6 +28,20 @@ public static class GpuLaunchPreference
            string.Equals(preference.Trim(), Auto, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
+    /// Expands the default PCI domain omitted by lspci.
+    /// </summary>
+    /// <param name="id">A PCI address with or without the domain.</param>
+    /// <returns>The full lowercase PCI address, or an empty string for invalid input.</returns>
+    public static string NormalizePciId(string? id)
+    {
+        const string address = @"\A(?:[0-9a-f]{4}:)?[0-9a-f]{2}:[01][0-9a-f]\.[0-7]\z";
+        if (string.IsNullOrEmpty(id) || !Regex.IsMatch(id, address, RegexOptions.IgnoreCase))
+            return string.Empty;
+
+        return (id.Length == 7 ? "0000:" + id : id).ToLowerInvariant();
+    }
+
+    /// <summary>
     /// Returns the adapter selected by a per-adapter preference value, or null when the
     /// preference is a legacy type value or does not match any detected adapter
     /// </summary>
@@ -36,24 +50,21 @@ public static class GpuLaunchPreference
         string? preference,
         IReadOnlyList<GpuAdapterInfo> adapters)
     {
-        if (string.IsNullOrWhiteSpace(preference) || IsAuto(preference))
-            return null;
-
-        if (string.Equals(preference.Trim(), Dedicated, StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(preference.Trim(), Integrated, StringComparison.OrdinalIgnoreCase))
+        var value = preference?.Trim();
+        if (string.IsNullOrEmpty(value) || IsAuto(value) ||
+            value.Equals(Dedicated, StringComparison.OrdinalIgnoreCase) ||
+            value.Equals(Integrated, StringComparison.OrdinalIgnoreCase))
         {
             return null;
         }
 
-        if (preference.Trim().StartsWith("pci:", StringComparison.OrdinalIgnoreCase))
+        if (value.StartsWith("pci:", StringComparison.OrdinalIgnoreCase))
         {
-            return adapters.FirstOrDefault(adapter =>
-                !string.IsNullOrEmpty(adapter.PciId) &&
-                string.Equals($"pci:{adapter.PciId}", preference.Trim(), StringComparison.OrdinalIgnoreCase));
+            var id = NormalizePciId(value[4..]);
+            return id.Length == 0 ? null : adapters.FirstOrDefault(adapter => NormalizePciId(adapter.PciId) == id);
         }
 
-        return adapters.FirstOrDefault(adapter =>
-            string.Equals(adapter.Name, preference.Trim(), StringComparison.Ordinal));
+        return adapters.FirstOrDefault(adapter => string.Equals(adapter.Name, value, StringComparison.Ordinal));
     }
 
     /// <summary>

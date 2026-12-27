@@ -47,7 +47,11 @@ Official profiles always use official authentication and do not show the Auth Se
 | `GpuPreference` | `dedicated` | Automatic, legacy adapter type, or a specific adapter key |
 | `GameEnvironmentVariables` | empty | Newline-separated `KEY=VALUE` assignments |
 
-GPU values include `auto`, legacy `dedicated` and `integrated`, or `pci:<id>` when available and an adapter name otherwise. Platform adapters translate the selection into supported launch overrides
+`GpuPreference` accepts `auto`, the legacy types `dedicated` and `integrated`, or a specific adapter selected in [Settings](/user-guide/settings). Desktop stores a PCI address when available and the adapter name otherwise.
+
+On Linux, Desktop matches graphics devices in `sysfs` to optional `lspci -Dnn` output by full PCI address. The vendor and device IDs identify integrated Radeon 610M graphics even when the model name is missing. `GpuLaunchPreference.NormalizePciId` expands short addresses into domain `0000`, so saved keys such as `pci:01:00.0` still select `pci:0000:01:00.0`.
+
+With `dedicated`, the Unix launch script targets the first discrete adapter. If it detects only integrated graphics, it leaves the choice to the system. For a discrete adapter at `0000:01:00.0`, the script sets `DRI_PRIME=pci-0000_01_00_0` using [Mesa's PCI address format](https://docs.mesa3d.org/envvars.html#envvar-DRI_PRIME).
 
 ## Interface and storage
 

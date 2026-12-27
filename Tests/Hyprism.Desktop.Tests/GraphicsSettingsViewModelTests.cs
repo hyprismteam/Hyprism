@@ -75,11 +75,13 @@ public sealed class GraphicsSettingsViewModelTests
         Assert.Equal("pci:0000:00:02.0", viewModel.SelectedGpuPreference.Value);
     }
 
-    [AvaloniaFact]
-    public void PersistedAdapterKeySurvivesReopen()
+    [AvaloniaTheory]
+    [InlineData("pci:0000:00:02.0")]
+    [InlineData("pci:00:02.0")]
+    public void PersistedAdapterKeySurvivesReopen(string key)
     {
         var settings = CreateSettingsStore();
-        settings.SetupGet(service => service.GpuPreference).Returns("pci:0000:00:02.0");
+        settings.SetupGet(service => service.GpuPreference).Returns(key);
 
         using var viewModel = new SettingsViewModel(
             settings.Object,
