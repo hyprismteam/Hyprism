@@ -88,10 +88,10 @@ public sealed class MainWindowRenderTests
             "instance choice step to finish opening");
         creatorView.FindControl<Button>("InstanceDownloadChoiceButton")!
             .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var downloadStep = creatorView.StepControl(InstanceWizardStage.Download);
         await WaitForConditionAsync(
-            () => creatorView.StepControl(InstanceWizardStage.Download).IsEffectivelyVisible &&
-                  creatorView.StepControl(InstanceWizardStage.Download).Opacity >= 0.99,
-            "instance download step to open");
+            () => downloadStep.IsEffectivelyVisible && downloadStep.IsHitTestVisible && downloadStep.Opacity >= 0.99,
+            "instance download step to accept input");
         var comboBox = creatorView.FindControl<FadingComboBox>("InstanceVersionComboBox");
         Assert.NotNull(comboBox);
         comboBox!.Margin = new Thickness(0, 32, 0, 0);

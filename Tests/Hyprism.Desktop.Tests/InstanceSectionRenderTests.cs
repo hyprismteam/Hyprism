@@ -375,12 +375,11 @@ public sealed class InstanceSectionRenderTests
         Assert.True(searchButton.IsHitTestVisible);
         Assert.Equal(34, searchButton.Width);
         Assert.True(searchButton.IsEnabled);
-        var searchCallsBeforeButtonClick = modManager.Invocations.Count(invocation =>
-            invocation.Method.Name == nameof(IModManager.SearchModsAsync));
         Assert.Same(viewModel.SearchModCatalogCommand, searchButton.Command);
-        searchButton.Command!.Execute(null);
-        await WaitUntilAsync(() => modManager.Invocations.Count(invocation =>
-            invocation.Method.Name == nameof(IModManager.SearchModsAsync)) > searchCallsBeforeButtonClick);
+        await viewModel.SearchModCatalogCommand.ExecuteAsync(null);
+        modManager.Verify(service => service.SearchModsAsync(
+            viewModel.ModCatalogSearchQuery, It.IsAny<int>(), It.IsAny<int>(),
+            It.IsAny<string[]>(), It.IsAny<int>(), It.IsAny<int>()), Times.Once);
         viewModel.ModCatalogSearchQuery = string.Empty;
         Assert.Contains("hidden", searchButton.Classes);
         Assert.False(searchButton.IsHitTestVisible);
@@ -474,6 +473,7 @@ public sealed class InstanceSectionRenderTests
         var installConfirmButton = installContent.FindControl<Button>("ModCatalogInstallConfirmButton");
         Assert.NotNull(installConfirmButton);
         Assert.Same(viewModel.InstallSelectedCatalogModsCommand, installConfirmButton!.Command);
+        Assert.True(installConfirmButton.IsEffectivelyEnabled);
         Assert.DoesNotContain(installContent.GetVisualDescendants().OfType<TextBlock>(),
             text => text.Text == viewModel.Instances.ModCatalogInstallDependencyHint);
         var buttonCenter = installConfirmButton.TranslatePoint(
