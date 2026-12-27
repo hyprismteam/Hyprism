@@ -132,29 +132,20 @@ try {
         Write-Host "[+] Created shortcut: $shortcutPath"
     }
 
-    $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
-    $pathEntries = if ([string]::IsNullOrWhiteSpace($userPath)) {
-        @()
-    } else {
-        $userPath -split ';' | Where-Object { -not [string]::IsNullOrWhiteSpace($_) }
-    }
-    $normalizedInstallDirectory = $installDirectory.TrimEnd('\')
-    $hasInstallDirectory = $pathEntries | Where-Object {
-        [string]::Equals($_.Trim().TrimEnd('\'), $normalizedInstallDirectory, [StringComparison]::OrdinalIgnoreCase)
-    }
-    if (-not $hasInstallDirectory) {
-        $newUserPath = if ([string]::IsNullOrWhiteSpace($userPath)) {
-            $installDirectory
-        } else {
-            "$userPath;$installDirectory"
+    foreach ($scope in 'User', 'Process') {
+        $currentPath = [Environment]::GetEnvironmentVariable('Path', $scope)
+        $entries = $currentPath -split ';' | ForEach-Object { $_.Trim().TrimEnd('\') }
+        if ($entries -notcontains $installDirectory.TrimEnd('\')) {
+            $newPath = if ([string]::IsNullOrWhiteSpace($currentPath)) { $installDirectory } else { "$currentPath;$installDirectory" }
+            [Environment]::SetEnvironmentVariable('Path', $newPath, $scope)
         }
-        [Environment]::SetEnvironmentVariable('Path', $newUserPath, 'User')
-        $env:Path = "$env:Path;$installDirectory"
-        Write-Host '[+] Added the install directory to the user PATH'
     }
 
     Write-Host "[+] Installed Hyprism Launcher $version"
     Write-Host "[+] Executable: $targetExePath"
+    if (Test-Path -LiteralPath (Join-Path $installDirectory 'hyprism.exe') -PathType Leaf) {
+        Write-Host '[+] Run hyprism --help to see available commands.'
+    }
 }
 finally {
     Remove-Item -LiteralPath $temporaryDirectory -Recurse -Force -ErrorAction SilentlyContinue

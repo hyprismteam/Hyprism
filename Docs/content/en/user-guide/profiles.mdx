@@ -7,6 +7,32 @@ description: Create, authenticate, select, copy, and remove player profiles
 
 A profile is the player identity Hyprism uses when starting an instance. The active profile appears at the bottom of the navigation rail
 
+## Select a profile from the terminal {/* #profile-commands */}
+
+Run this command to see saved profiles in the same order as in **Profiles**. Each row shows the profile ID and username. **Active** marks the current profile.
+
+```bash
+hyprism --list-profiles
+```
+
+Use `hyprism --current-profile` to see only the active profile. Both commands use the launcher language and leave the window and saved data untouched.
+
+Copy the ID from the list. **Copy UUID** in the launcher copies the player's game identifier, which is different from the profile ID.
+
+To select a profile without starting the game, replace the example ID with yours. Hyprism opens **Profiles** in the launcher window and saves the selection for future launches.
+
+```bash
+hyprism --profile 1c914304-ee31-4cf3-9cfc-36517e68cb80
+```
+
+To switch profiles and launch a game in one command, supply the [instance ID](/user-guide/instances-profiles-mods#instance-id) after `--launch` and the profile ID after `--profile`.
+
+```bash
+hyprism --launch 6c9e3030-1109-47a2-9448-823d927bc2cc --profile 1c914304-ee31-4cf3-9cfc-36517e68cb80
+```
+
+The selected profile stays active after the game closes. If Hyprism cannot find or select the requested profile, it stops the launch. Check the ID with `hyprism --list-profiles` and finish any profile edits before trying again.
+
 ## Create an offline profile
 
 1. Open **Profiles** and select **Add**

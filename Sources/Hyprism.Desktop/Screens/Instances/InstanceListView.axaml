@@ -118,6 +118,14 @@ SPDX-License-Identifier: GPL-3.0-only
                                              VerticalAlignment="Center" />
                                 </StackPanel>
                               </Button>
+                              <Button Classes="managerCompactMenuAction"
+                                      Click="OnCreateShortcutMenuClicked">
+                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                  <Path Classes="managerCompactMenuIcon" Data="{StaticResource OpenIcon}" />
+                                  <TextBlock Text="{Binding DataContext.CreateShortcutLabel, ElementName=InstanceListRoot}"
+                                             VerticalAlignment="Center" />
+                                </StackPanel>
+                              </Button>
                               <Button Classes="managerCompactMenuAction danger"
                                       IsVisible="{Binding !IsRunning}"
                                       Click="OnDeleteInstanceMenuClicked">

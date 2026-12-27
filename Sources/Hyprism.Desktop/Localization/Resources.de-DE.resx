@@ -78,6 +78,60 @@ Bei Laufwerkswechsel muss das Spiel möglicherweise neu installiert werden</valu
   <data name="app.version" xml:space="preserve">
     <value>Hyprism {0}</value>
   </data>
+  <data name="cli.usage" xml:space="preserve">
+    <value>Aufruf: {0} [Optionen]</value>
+  </data>
+  <data name="cli.open" xml:space="preserve">
+    <value>Ohne Optionen öffnet Hyprism das Launcher-Fenster oder aktiviert das vorhandene Fenster.</value>
+  </data>
+  <data name="cli.help" xml:space="preserve">
+    <value>Diese Hilfe anzeigen.</value>
+  </data>
+  <data name="cli.version" xml:space="preserve">
+    <value>Version des Launchers anzeigen.</value>
+  </data>
+  <data name="cli.listInstances" xml:space="preserve">
+    <value>IDs und Namen der Instanzen auflisten.</value>
+  </data>
+  <data name="cli.listProfiles" xml:space="preserve">
+    <value>Profil-IDs und Benutzernamen auflisten.</value>
+  </data>
+  <data name="cli.currentProfile" xml:space="preserve">
+    <value>ID und Benutzernamen des aktiven Profils anzeigen.</value>
+  </data>
+  <data name="cli.profile" xml:space="preserve">
+    <value>Aktives Profil festlegen und speichern. Mit {0} kombinierbar.</value>
+  </data>
+  <data name="cli.launch" xml:space="preserve">
+    <value>Instanz mit dem aktuellen Profil starten.</value>
+  </data>
+  <data name="cli.alias" xml:space="preserve">
+    <value>Entspricht {0}.</value>
+  </data>
+  <data name="cli.versionOutput" xml:space="preserve">
+    <value>Hyprism-Version {0}</value>
+  </data>
+  <data name="cli.noInstances" xml:space="preserve">
+    <value>Keine Instanzen gefunden.</value>
+  </data>
+  <data name="cli.noCurrentProfile" xml:space="preserve">
+    <value>Kein Profil ist aktiv.</value>
+  </data>
+  <data name="cli.profilesError" xml:space="preserve">
+    <value>Profiles.json konnte nicht gelesen werden. Prüfe die Datei und die Zugriffsrechte.</value>
+  </data>
+  <data name="cli.profileNotFound" xml:space="preserve">
+    <value>Profil {0} wurde nicht gefunden. Prüfe die ID mit {1}.</value>
+  </data>
+  <data name="cli.configError" xml:space="preserve">
+    <value>Config.json konnte nicht gelesen werden. Prüfe die Datei und versuche es erneut.</value>
+  </data>
+  <data name="cli.listError" xml:space="preserve">
+    <value>Das Instanzverzeichnis konnte nicht gelesen werden. Prüfe Pfad und Zugriffsrechte.</value>
+  </data>
+  <data name="cli.forwardError" xml:space="preserve">
+    <value>Das geöffnete Hyprism-Fenster ist nicht erreichbar.</value>
+  </data>
   <data name="common.all" xml:space="preserve">
     <value>Alle</value>
   </data>
@@ -2532,6 +2586,12 @@ Bei Laufwerkswechsel muss das Spiel möglicherweise neu installiert werden</valu
   <data name="instances.actions.openFolder" xml:space="preserve">
     <value>Ordner öffnen</value>
   </data>
+  <data name="instances.actions.createShortcut" xml:space="preserve">
+    <value>Verknüpfung erstellen</value>
+  </data>
+  <data name="instances.actions.notFound" xml:space="preserve">
+    <value>Keine Instanz mit der ID {0} gefunden.</value>
+  </data>
   <data name="instances.actions.play" xml:space="preserve">
     <value>Starten</value>
   </data>
@@ -2579,6 +2639,12 @@ Bei Laufwerkswechsel muss das Spiel möglicherweise neu installiert werden</valu
   </data>
   <data name="onboarding.warning.title" xml:space="preserve">
     <value>Keine Download-Quellen</value>
+  </data>
+  <data name="profiles.switchBusy" xml:space="preserve">
+    <value>Schließe den laufenden Vorgang ab, bevor du das Profil wechselst.</value>
+  </data>
+  <data name="profiles.switchFailed" xml:space="preserve">
+    <value>Profilwechsel fehlgeschlagen. Versuche es erneut.</value>
   </data>
   <data name="profiles.setActive" xml:space="preserve">
     <value>Auswählen</value>

@@ -78,6 +78,60 @@ Potrebbe essere necessario reinstallare il gioco se si cambia drive</value>
   <data name="app.version" xml:space="preserve">
     <value>Hyprism {0}</value>
   </data>
+  <data name="cli.usage" xml:space="preserve">
+    <value>Uso: {0} [opzioni]</value>
+  </data>
+  <data name="cli.open" xml:space="preserve">
+    <value>Senza opzioni, Hyprism apre la finestra del launcher o attiva quella già aperta.</value>
+  </data>
+  <data name="cli.help" xml:space="preserve">
+    <value>Mostra questa guida.</value>
+  </data>
+  <data name="cli.version" xml:space="preserve">
+    <value>Mostra la versione del launcher.</value>
+  </data>
+  <data name="cli.listInstances" xml:space="preserve">
+    <value>Elenca gli ID e i nomi delle istanze.</value>
+  </data>
+  <data name="cli.listProfiles" xml:space="preserve">
+    <value>Elenca gli ID e i nomi utente dei profili.</value>
+  </data>
+  <data name="cli.currentProfile" xml:space="preserve">
+    <value>Mostra l’ID e il nome utente del profilo attivo.</value>
+  </data>
+  <data name="cli.profile" xml:space="preserve">
+    <value>Seleziona e salva il profilo attivo. Compatibile con {0}.</value>
+  </data>
+  <data name="cli.launch" xml:space="preserve">
+    <value>Avvia un’istanza con il profilo attuale.</value>
+  </data>
+  <data name="cli.alias" xml:space="preserve">
+    <value>Equivale a {0}.</value>
+  </data>
+  <data name="cli.versionOutput" xml:space="preserve">
+    <value>Versione di Hyprism {0}</value>
+  </data>
+  <data name="cli.noInstances" xml:space="preserve">
+    <value>Nessuna istanza trovata.</value>
+  </data>
+  <data name="cli.noCurrentProfile" xml:space="preserve">
+    <value>Nessun profilo attivo.</value>
+  </data>
+  <data name="cli.profilesError" xml:space="preserve">
+    <value>Impossibile leggere Profiles.json. Controlla il file e i permessi.</value>
+  </data>
+  <data name="cli.profileNotFound" xml:space="preserve">
+    <value>Profilo {0} non trovato. Controlla l’ID con {1}.</value>
+  </data>
+  <data name="cli.configError" xml:space="preserve">
+    <value>Impossibile leggere Config.json. Controlla il file e riprova.</value>
+  </data>
+  <data name="cli.listError" xml:space="preserve">
+    <value>Impossibile leggere la cartella delle istanze. Controlla il percorso e i permessi.</value>
+  </data>
+  <data name="cli.forwardError" xml:space="preserve">
+    <value>Impossibile contattare la finestra di Hyprism già aperta.</value>
+  </data>
   <data name="common.all" xml:space="preserve">
     <value>Tutti</value>
   </data>
@@ -2535,6 +2589,12 @@ Potrebbe essere necessario reinstallare il gioco se si cambia drive</value>
   <data name="instances.actions.openFolder" xml:space="preserve">
     <value>Apri cartella</value>
   </data>
+  <data name="instances.actions.createShortcut" xml:space="preserve">
+    <value>Crea collegamento</value>
+  </data>
+  <data name="instances.actions.notFound" xml:space="preserve">
+    <value>Nessuna istanza trovata con ID {0}.</value>
+  </data>
   <data name="instances.actions.play" xml:space="preserve">
     <value>Avvia</value>
   </data>
@@ -2582,6 +2642,12 @@ Potrebbe essere necessario reinstallare il gioco se si cambia drive</value>
   </data>
   <data name="onboarding.warning.title" xml:space="preserve">
     <value>Nessuna sorgente di download</value>
+  </data>
+  <data name="profiles.switchBusy" xml:space="preserve">
+    <value>Completa l’operazione in corso prima di cambiare profilo.</value>
+  </data>
+  <data name="profiles.switchFailed" xml:space="preserve">
+    <value>Impossibile cambiare profilo. Riprova.</value>
   </data>
   <data name="profiles.setActive" xml:space="preserve">
     <value>Seleziona</value>

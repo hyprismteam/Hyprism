@@ -145,6 +145,15 @@ SPDX-License-Identifier: GPL-3.0-only
                         </StackPanel>
                       </Button>
 
+                      <Button Classes="managerCompactMenuAction"
+                              Command="{Binding CreateManagedInstanceShortcutCommand}"
+                              Click="OnCloseCompactInstanceMenuClicked">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                          <Path Classes="managerCompactMenuIcon" Data="{StaticResource OpenIcon}" />
+                          <TextBlock Text="{Binding CreateShortcutLabel}" VerticalAlignment="Center" />
+                        </StackPanel>
+                      </Button>
+
                       <Button Classes="managerCompactMenuAction danger"
                               IsVisible="{Binding IsManagedInstanceExporting}"
                               Command="{Binding CancelInstanceExportCommand}"

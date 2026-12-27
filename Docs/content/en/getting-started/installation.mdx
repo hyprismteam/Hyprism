@@ -38,7 +38,7 @@ The installer stores versioned files under `~/.local/share/hyprism`, creates `~/
 irm https://raw.githubusercontent.com/hyprismteam/Hyprism/main/Scripts/install-win.ps1 | iex
 ```
 
-The installer stores Hyprism Launcher under `%LOCALAPPDATA%\Hyprism`, creates Desktop and Start Menu shortcuts, and adds the install directory to the user `PATH`
+The installer stores Hyprism Launcher under `%LOCALAPPDATA%\Hyprism`, creates Desktop and Start menu shortcuts, and adds the install directory to the user `PATH`. Run `hyprism --help` in the same PowerShell session or a new terminal to check the command.
 
 ### macOS Apple Silicon
 
@@ -46,7 +46,7 @@ The installer stores Hyprism Launcher under `%LOCALAPPDATA%\Hyprism`, creates De
 curl -fsSL https://raw.githubusercontent.com/hyprismteam/Hyprism/main/Scripts/install-macos.sh | sh
 ```
 
-The installer verifies the DMG, mounts it, and places Hyprism Launcher in `~/Applications` without requiring `sudo`. Current releases use ad hoc signing, so macOS may require approval in Privacy & Security on first launch
+The installer verifies the DMG, installs Hyprism Launcher in `~/Applications`, and sets up the [terminal command](#macos-command) without requiring `sudo`. Open a new terminal and run `hyprism --help`. macOS may require approval in **Privacy & Security** on first launch.
 
 ### Linux with Nix
 
@@ -62,9 +62,9 @@ The flake targets `x86_64-linux` and supplies .NET 10 with ASP.NET Core and Butl
 
 ### Windows
 
-Use the EXE or MSI to install Hyprism for all users. Approve the administrator prompt, then complete installation. The installer creates **Hyprism Launcher** shortcuts on the desktop and in the Start menu. Open either shortcut or search for **Hyprism Launcher** in Windows search. Uninstalling Hyprism removes these shortcuts.
+Use the EXE or MSI to install Hyprism for all users. Approve the administrator prompt, then complete installation. The installer creates **Hyprism Launcher** shortcuts on the desktop and in the Start menu. It adds the install directory to the system `PATH`. Open a new PowerShell or Command Prompt window and run `hyprism --help`. Uninstalling Hyprism removes the shortcuts and its `PATH` entry.
 
-For a portable installation, extract the ZIP to a writable directory and start `Hyprism Launcher.exe`. The ZIP does not create shortcuts.
+For a portable installation, extract the ZIP to a writable directory and start `Hyprism Launcher.exe`. Run `.\hyprism.exe --help` in PowerShell from the extracted folder. The ZIP leaves shortcuts and `PATH` unchanged.
 
 ### Linux
 
@@ -83,9 +83,19 @@ flatpak install ./Hyprism-linux-x64-4.0.0.flatpak
 
 ### macOS
 
-Use the macOS installer above or open the DMG and move Hyprism Launcher to Applications. The current release target requires Apple Silicon
+Use the macOS installer above or open the DMG and drag **Hyprism Launcher** to **Applications**. The current release requires Apple Silicon.
 
-Autonomous mode may ask once for permission to trust Hyprism's local certificate authority. Canceling the prompt cancels that game launch without weakening TLS validation. See [Local Node](/reference/local-node#certificate-trust) for the reason
+Autonomous mode may ask once for permission to trust Hyprism's local certificate authority. Canceling the prompt cancels that game launch without weakening TLS validation. See [Local Node](/reference/local-node#certificate-trust) for the reason.
+
+#### Set up the terminal command {/* #macos-command */}
+
+If you used the terminal installer, the command is ready. If you installed the app by dragging it from the DMG, follow these steps to add the command.
+
+1. Finish copying **Hyprism Launcher** to **Applications**.
+2. Open **Install hyprism.command** in the DMG. Wait for the confirmation before ejecting the disk image.
+3. Open a new terminal and run `hyprism --help` to see the available commands, including [instance launch](/user-guide/instances-profiles-mods#direct-launch) and [profile selection](/user-guide/profiles#profile-commands).
+
+Both installers link `~/.local/bin/hyprism` to the installed app. If needed, they add `~/.local/bin` to `PATH` in the current user's shell settings. If an unrelated file or link already uses that name, check it before moving it aside and running the command installer again.
 
 ## Run from source
 

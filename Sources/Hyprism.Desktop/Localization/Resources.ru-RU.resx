@@ -78,6 +78,60 @@ SPDX-License-Identifier: GPL-3.0-only
   <data name="app.version" xml:space="preserve">
     <value>Hyprism {0}</value>
   </data>
+  <data name="cli.usage" xml:space="preserve">
+    <value>Использование: {0} [параметры]</value>
+  </data>
+  <data name="cli.open" xml:space="preserve">
+    <value>Без параметров Hyprism открывает окно лаунчера или активирует уже открытое.</value>
+  </data>
+  <data name="cli.help" xml:space="preserve">
+    <value>Показать эту справку.</value>
+  </data>
+  <data name="cli.version" xml:space="preserve">
+    <value>Показать версию лаунчера.</value>
+  </data>
+  <data name="cli.listInstances" xml:space="preserve">
+    <value>Вывести ID и названия экземпляров.</value>
+  </data>
+  <data name="cli.listProfiles" xml:space="preserve">
+    <value>Вывести ID и никнеймы профилей.</value>
+  </data>
+  <data name="cli.currentProfile" xml:space="preserve">
+    <value>Показать ID и никнейм активного профиля.</value>
+  </data>
+  <data name="cli.profile" xml:space="preserve">
+    <value>Сделать профиль активным и сохранить выбор. Работает с {0}.</value>
+  </data>
+  <data name="cli.launch" xml:space="preserve">
+    <value>Запустить экземпляр с текущим профилем.</value>
+  </data>
+  <data name="cli.alias" xml:space="preserve">
+    <value>То же, что и {0}.</value>
+  </data>
+  <data name="cli.versionOutput" xml:space="preserve">
+    <value>Версия Hyprism {0}</value>
+  </data>
+  <data name="cli.noInstances" xml:space="preserve">
+    <value>Экземпляры не найдены.</value>
+  </data>
+  <data name="cli.noCurrentProfile" xml:space="preserve">
+    <value>Активный профиль не выбран.</value>
+  </data>
+  <data name="cli.profilesError" xml:space="preserve">
+    <value>Не удалось прочитать Profiles.json. Проверьте файл и права доступа.</value>
+  </data>
+  <data name="cli.profileNotFound" xml:space="preserve">
+    <value>Профиль {0} не найден. Проверьте ID с помощью {1}.</value>
+  </data>
+  <data name="cli.configError" xml:space="preserve">
+    <value>Не удалось прочитать Config.json. Проверьте файл и повторите попытку.</value>
+  </data>
+  <data name="cli.listError" xml:space="preserve">
+    <value>Не удалось прочитать каталог экземпляров. Проверьте путь и права доступа.</value>
+  </data>
+  <data name="cli.forwardError" xml:space="preserve">
+    <value>Не удалось связаться с запущенным лаунчером Hyprism.</value>
+  </data>
   <data name="common.all" xml:space="preserve">
     <value>Все</value>
   </data>
@@ -377,6 +431,12 @@ SPDX-License-Identifier: GPL-3.0-only
   </data>
   <data name="instances.actions.openFolder" xml:space="preserve">
     <value>Открыть папку</value>
+  </data>
+  <data name="instances.actions.createShortcut" xml:space="preserve">
+    <value>Создать ярлык</value>
+  </data>
+  <data name="instances.actions.notFound" xml:space="preserve">
+    <value>Экземпляр с ID {0} не найден.</value>
   </data>
   <data name="instances.actions.play" xml:space="preserve">
     <value>Запустить</value>
@@ -1658,6 +1718,12 @@ SPDX-License-Identifier: GPL-3.0-only
   </data>
   <data name="profiles.openFolder" xml:space="preserve">
     <value>Открыть папку</value>
+  </data>
+  <data name="profiles.switchBusy" xml:space="preserve">
+    <value>Завершите текущую операцию перед сменой профиля.</value>
+  </data>
+  <data name="profiles.switchFailed" xml:space="preserve">
+    <value>Не удалось сменить профиль. Попробуйте ещё раз.</value>
   </data>
   <data name="profiles.setActive" xml:space="preserve">
     <value>Выбрать</value>

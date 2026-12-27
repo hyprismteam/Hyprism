@@ -81,6 +81,60 @@ You may need to reinstall the game if switching drives</value>
   <data name="app.version" xml:space="preserve">
     <value>Hyprism {0}</value>
   </data>
+  <data name="cli.usage" xml:space="preserve">
+    <value>Usage: {0} [options]</value>
+  </data>
+  <data name="cli.open" xml:space="preserve">
+    <value>Without options, Hyprism opens or activates the launcher window.</value>
+  </data>
+  <data name="cli.help" xml:space="preserve">
+    <value>Show this help.</value>
+  </data>
+  <data name="cli.version" xml:space="preserve">
+    <value>Show the launcher version.</value>
+  </data>
+  <data name="cli.listInstances" xml:space="preserve">
+    <value>List instance IDs and names.</value>
+  </data>
+  <data name="cli.listProfiles" xml:space="preserve">
+    <value>List profile IDs and usernames.</value>
+  </data>
+  <data name="cli.currentProfile" xml:space="preserve">
+    <value>Show the active profile ID and username.</value>
+  </data>
+  <data name="cli.profile" xml:space="preserve">
+    <value>Set and save the active profile. Works with {0}.</value>
+  </data>
+  <data name="cli.launch" xml:space="preserve">
+    <value>Launch an instance with the current profile.</value>
+  </data>
+  <data name="cli.alias" xml:space="preserve">
+    <value>Same as {0}.</value>
+  </data>
+  <data name="cli.versionOutput" xml:space="preserve">
+    <value>Hyprism version {0}</value>
+  </data>
+  <data name="cli.noInstances" xml:space="preserve">
+    <value>No instances found.</value>
+  </data>
+  <data name="cli.noCurrentProfile" xml:space="preserve">
+    <value>No profile is active.</value>
+  </data>
+  <data name="cli.profilesError" xml:space="preserve">
+    <value>Could not read Profiles.json. Check the file and its permissions.</value>
+  </data>
+  <data name="cli.profileNotFound" xml:space="preserve">
+    <value>Profile {0} was not found. Check the ID with {1}.</value>
+  </data>
+  <data name="cli.configError" xml:space="preserve">
+    <value>Could not read Config.json. Check the file and try again.</value>
+  </data>
+  <data name="cli.listError" xml:space="preserve">
+    <value>Could not read the instance directory. Check the path and permissions.</value>
+  </data>
+  <data name="cli.forwardError" xml:space="preserve">
+    <value>Could not reach the running Hyprism window.</value>
+  </data>
   <data name="common.all" xml:space="preserve">
     <value>All</value>
   </data>
@@ -380,6 +434,12 @@ You may need to reinstall the game if switching drives</value>
   </data>
   <data name="instances.actions.openFolder" xml:space="preserve">
     <value>Open Folder</value>
+  </data>
+  <data name="instances.actions.createShortcut" xml:space="preserve">
+    <value>Create shortcut</value>
+  </data>
+  <data name="instances.actions.notFound" xml:space="preserve">
+    <value>No instance found with ID {0}.</value>
   </data>
   <data name="instances.actions.play" xml:space="preserve">
     <value>Launch</value>
@@ -1661,6 +1721,12 @@ You may need to reinstall the game if switching drives</value>
   </data>
   <data name="profiles.openFolder" xml:space="preserve">
     <value>Open Folder</value>
+  </data>
+  <data name="profiles.switchBusy" xml:space="preserve">
+    <value>Finish the current operation before switching profiles.</value>
+  </data>
+  <data name="profiles.switchFailed" xml:space="preserve">
+    <value>Could not switch profiles. Try again.</value>
   </data>
   <data name="profiles.setActive" xml:space="preserve">
     <value>Select</value>

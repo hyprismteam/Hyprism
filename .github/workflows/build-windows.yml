@@ -34,7 +34,7 @@ jobs:
           ./Packaging/publish-windows.ps1 all `
             --output dist
 
-      - name: Test MSI and EXE shortcuts
+      - name: Test MSI and EXE shortcuts and command
         timeout-minutes: 10
         shell: pwsh
         run: ./Scripts/test-windows-installers.ps1 -ArtifactDirectory dist -LogDirectory "${{ runner.temp }}/hyprism-installer-tests"

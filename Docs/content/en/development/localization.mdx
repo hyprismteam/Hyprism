@@ -40,6 +40,8 @@ The example key must be added before use. Missing keys fall back to English and 
 
 Keep placeholder names and indices aligned between languages. Core publishes data and message keys, while Desktop owns translated UI text and resource lookup
 
+The [command line](../../../../Sources/Hyprism.Desktop/Platform/DesktopCommandLine.cs) uses the same `StringLocalizer` and the saved language. Without a readable configuration, it uses the system UI culture. Translate the `cli.*` strings and preserve placeholders for executable names, option syntax, and versions.
+
 ## Verify
 
 ```bash

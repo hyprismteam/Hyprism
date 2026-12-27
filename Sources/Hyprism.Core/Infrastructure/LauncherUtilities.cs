@@ -49,10 +49,12 @@ public static class LauncherUtilities
     /// <returns>The requested profiles root</returns>
     public static string GetProfilesRoot(string appDir)
     {
-        var profilesDir = Path.Combine(appDir, "Profiles");
+        var profilesDir = GetProfilesRootPath(appDir);
         Directory.CreateDirectory(profilesDir);
         return profilesDir;
     }
+
+    internal static string GetProfilesRootPath(string appDir) => Path.Combine(appDir, "Profiles");
 
     /// <summary>
     /// Resolves profile folder path using ID-first layout and attempts to migrate

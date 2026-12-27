@@ -45,6 +45,26 @@ curl -fsSL https://raw.githubusercontent.com/hyprismteam/Hyprism/main/Scripts/in
 nix run 'github:hyprismteam/Hyprism?dir=Packaging/linux/flake#hyprism'
 ```
 
+## Launch an instance
+
+Open a new terminal and run `hyprism --help` to check the installation. The Windows installers and macOS shell installer register the command. If you installed by dragging the Mac app to Applications, open **Install hyprism.command** in the DMG once. See the [installation guide](https://hyprism.org/Hyprism/docs/getting-started/installation/) for portable packages and terminal setup.
+
+Choose **Create shortcut** in the instance menu or run the following command to see each instance's ID and name.
+
+```bash
+hyprism --list-instances
+```
+
+Replace the sample ID with one from the list to launch that instance with your current profile.
+
+```bash
+hyprism --launch 6c9e3030-1109-47a2-9448-823d927bc2cc
+```
+
+Run `hyprism --list-profiles` to find profile IDs or `hyprism --current-profile` to check the active profile. Use `--profile <ID>` alone or with `--launch` to [select a profile](https://hyprism.org/Hyprism/docs/user-guide/profiles/#profile-commands) and save it for future launches.
+
+Use `hyprism --help` for all options and `hyprism --version` for the installed version. The [instance guide](https://hyprism.org/Hyprism/docs/user-guide/instances-profiles-mods/#direct-launch) covers shortcuts and launch arguments for other game libraries.
+
 ## Build
 
 **Requirements:**

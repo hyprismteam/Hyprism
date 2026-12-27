@@ -78,6 +78,60 @@ SPDX-License-Identifier: GPL-3.0-only
   <data name="app.version" xml:space="preserve">
     <value>Hyprism {0}</value>
   </data>
+  <data name="cli.usage" xml:space="preserve">
+    <value>使い方: {0} [オプション]</value>
+  </data>
+  <data name="cli.open" xml:space="preserve">
+    <value>オプションを指定しない場合は、ランチャーのウィンドウを開くか、既存のウィンドウを前面に表示します。</value>
+  </data>
+  <data name="cli.help" xml:space="preserve">
+    <value>このヘルプを表示します。</value>
+  </data>
+  <data name="cli.version" xml:space="preserve">
+    <value>ランチャーのバージョンを表示します。</value>
+  </data>
+  <data name="cli.listInstances" xml:space="preserve">
+    <value>インスタンスの ID と名前を一覧表示します。</value>
+  </data>
+  <data name="cli.listProfiles" xml:space="preserve">
+    <value>各プロファイルのIDとユーザー名を一覧表示します。</value>
+  </data>
+  <data name="cli.currentProfile" xml:space="preserve">
+    <value>使用中のプロファイルのIDとユーザー名を表示します。</value>
+  </data>
+  <data name="cli.profile" xml:space="preserve">
+    <value>使用するプロファイルを選択して保存します。{0} と併用できます。</value>
+  </data>
+  <data name="cli.launch" xml:space="preserve">
+    <value>現在のプロフィールでインスタンスを起動します。</value>
+  </data>
+  <data name="cli.alias" xml:space="preserve">
+    <value>{0} と同じです。</value>
+  </data>
+  <data name="cli.versionOutput" xml:space="preserve">
+    <value>Hyprism バージョン {0}</value>
+  </data>
+  <data name="cli.noInstances" xml:space="preserve">
+    <value>インスタンスが見つかりませんでした。</value>
+  </data>
+  <data name="cli.noCurrentProfile" xml:space="preserve">
+    <value>使用中のプロファイルはありません。</value>
+  </data>
+  <data name="cli.profilesError" xml:space="preserve">
+    <value>Profiles.json を読み込めません。ファイルとアクセス権を確認してください。</value>
+  </data>
+  <data name="cli.profileNotFound" xml:space="preserve">
+    <value>プロファイル {0} が見つかりません。{1} でIDを確認してください。</value>
+  </data>
+  <data name="cli.configError" xml:space="preserve">
+    <value>Config.json を読み取れません。ファイルを確認してから再試行してください。</value>
+  </data>
+  <data name="cli.listError" xml:space="preserve">
+    <value>インスタンスのフォルダーを読み取れません。パスとアクセス権を確認してください。</value>
+  </data>
+  <data name="cli.forwardError" xml:space="preserve">
+    <value>起動中の Hyprism と通信できませんでした。</value>
+  </data>
   <data name="common.all" xml:space="preserve">
     <value>すべて</value>
   </data>
@@ -2532,6 +2586,12 @@ SPDX-License-Identifier: GPL-3.0-only
   <data name="instances.actions.openFolder" xml:space="preserve">
     <value>フォルダーを開く</value>
   </data>
+  <data name="instances.actions.createShortcut" xml:space="preserve">
+    <value>ショートカットを作成</value>
+  </data>
+  <data name="instances.actions.notFound" xml:space="preserve">
+    <value>ID {0} のインスタンスが見つかりません。</value>
+  </data>
   <data name="instances.actions.play" xml:space="preserve">
     <value>起動</value>
   </data>
@@ -2579,6 +2639,12 @@ SPDX-License-Identifier: GPL-3.0-only
   </data>
   <data name="onboarding.warning.title" xml:space="preserve">
     <value>ダウンロードソースがありません</value>
+  </data>
+  <data name="profiles.switchBusy" xml:space="preserve">
+    <value>進行中の操作を完了してからプロファイルを切り替えてください。</value>
+  </data>
+  <data name="profiles.switchFailed" xml:space="preserve">
+    <value>プロファイルを切り替えられませんでした。もう一度お試しください。</value>
   </data>
   <data name="profiles.setActive" xml:space="preserve">
     <value>選択</value>

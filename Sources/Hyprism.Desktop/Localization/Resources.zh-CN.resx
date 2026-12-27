@@ -78,6 +78,60 @@ SPDX-License-Identifier: GPL-3.0-only
   <data name="app.version" xml:space="preserve">
     <value>Hyprism {0}</value>
   </data>
+  <data name="cli.usage" xml:space="preserve">
+    <value>用法：{0} [选项]</value>
+  </data>
+  <data name="cli.open" xml:space="preserve">
+    <value>如未指定选项，Hyprism 将打开启动器窗口或激活已打开的窗口。</value>
+  </data>
+  <data name="cli.help" xml:space="preserve">
+    <value>显示此帮助。</value>
+  </data>
+  <data name="cli.version" xml:space="preserve">
+    <value>显示启动器版本。</value>
+  </data>
+  <data name="cli.listInstances" xml:space="preserve">
+    <value>列出实例的 ID 和名称。</value>
+  </data>
+  <data name="cli.listProfiles" xml:space="preserve">
+    <value>列出各配置文件的 ID 和用户名。</value>
+  </data>
+  <data name="cli.currentProfile" xml:space="preserve">
+    <value>显示当前配置文件的 ID 和用户名。</value>
+  </data>
+  <data name="cli.profile" xml:space="preserve">
+    <value>选择并保存当前配置文件。可与 {0} 一起使用。</value>
+  </data>
+  <data name="cli.launch" xml:space="preserve">
+    <value>使用当前个人资料启动实例。</value>
+  </data>
+  <data name="cli.alias" xml:space="preserve">
+    <value>等同于 {0}。</value>
+  </data>
+  <data name="cli.versionOutput" xml:space="preserve">
+    <value>Hyprism 版本 {0}</value>
+  </data>
+  <data name="cli.noInstances" xml:space="preserve">
+    <value>未找到实例。</value>
+  </data>
+  <data name="cli.noCurrentProfile" xml:space="preserve">
+    <value>尚未选择配置文件。</value>
+  </data>
+  <data name="cli.profilesError" xml:space="preserve">
+    <value>无法读取 Profiles.json。请检查文件和访问权限。</value>
+  </data>
+  <data name="cli.profileNotFound" xml:space="preserve">
+    <value>找不到配置文件 {0}。请使用 {1} 检查 ID。</value>
+  </data>
+  <data name="cli.configError" xml:space="preserve">
+    <value>无法读取 Config.json。请检查文件后重试。</value>
+  </data>
+  <data name="cli.listError" xml:space="preserve">
+    <value>无法读取实例目录。请检查路径和访问权限。</value>
+  </data>
+  <data name="cli.forwardError" xml:space="preserve">
+    <value>无法连接到正在运行的 Hyprism。</value>
+  </data>
   <data name="common.all" xml:space="preserve">
     <value>全部</value>
   </data>
@@ -2532,6 +2586,12 @@ SPDX-License-Identifier: GPL-3.0-only
   <data name="instances.actions.openFolder" xml:space="preserve">
     <value>打开文件夹</value>
   </data>
+  <data name="instances.actions.createShortcut" xml:space="preserve">
+    <value>创建快捷方式</value>
+  </data>
+  <data name="instances.actions.notFound" xml:space="preserve">
+    <value>找不到 ID 为 {0} 的实例。</value>
+  </data>
   <data name="instances.actions.play" xml:space="preserve">
     <value>启动</value>
   </data>
@@ -2579,6 +2639,12 @@ SPDX-License-Identifier: GPL-3.0-only
   </data>
   <data name="onboarding.warning.title" xml:space="preserve">
     <value>没有下载来源</value>
+  </data>
+  <data name="profiles.switchBusy" xml:space="preserve">
+    <value>请先完成当前操作，再切换配置文件。</value>
+  </data>
+  <data name="profiles.switchFailed" xml:space="preserve">
+    <value>无法切换配置文件。请重试。</value>
   </data>
   <data name="profiles.setActive" xml:space="preserve">
     <value>选择</value>

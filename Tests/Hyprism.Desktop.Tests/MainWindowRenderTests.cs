@@ -3151,9 +3151,11 @@ public sealed class MainWindowRenderTests
                 "instance list menu to finish opening");
             var listMenuActions = listMenuPopup.Child!.GetVisualDescendants()
                 .OfType<Button>().Where(button => button.Classes.Contains("managerCompactMenuAction")).ToArray();
-            Assert.Equal(3, listMenuActions.Length);
-            var deleteMenuPoint = listMenuActions[2].TranslatePoint(
-                new Point(listMenuActions[2].Bounds.Width / 2, listMenuActions[2].Bounds.Height / 2), window);
+            Assert.Equal(4, listMenuActions.Length);
+            Assert.Contains(listMenuActions[2].GetVisualDescendants().OfType<TextBlock>(),
+                text => text.Text == viewModel.Instances.CreateShortcutLabel);
+            var deleteMenuPoint = listMenuActions[3].TranslatePoint(
+                new Point(listMenuActions[3].Bounds.Width / 2, listMenuActions[3].Bounds.Height / 2), window);
             Assert.NotNull(deleteMenuPoint);
             window.MouseMove(deleteMenuPoint!.Value);
             Assert.False(listItem.IsPointerOver);
@@ -3451,6 +3453,9 @@ public sealed class MainWindowRenderTests
                 () => compactInstanceMenuPopup.Child?.Opacity >= 0.99,
                 "compact instance menu to finish opening");
             Dispatcher.UIThread.RunJobs();
+            Assert.Contains(compactInstanceMenuPopup.Child!.GetVisualDescendants().OfType<Button>(),
+                button => button.Command == viewModel.Instances.CreateManagedInstanceShortcutCommand &&
+                          button.IsEffectivelyVisible);
 
             var compactMenuPreviewPath = Environment.GetEnvironmentVariable(
                 "HYPRISM_INSTANCES_COMPACT_MENU_RENDER_OUTPUT");

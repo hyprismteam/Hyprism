@@ -34,16 +34,21 @@ Release packaging produces the `Hyprism Launcher` apphost and a separate `Hypris
 | Installation and game processes | Core with host capabilities | [Launch workflow](/architecture/game-lifecycle) |
 | Storage, migrations, and diagnostics | Each owning service | [Data and cache](/architecture/data-and-cache) |
 
-There is no Electron host, web frontend, IPC bridge, or generated TypeScript API in the launcher. Desktop calls C# interfaces directly
+Desktop calls Core through C# interfaces.
 
 ## Startup and shutdown
 
-1. Desktop configures rendering, launcher version, and the shared HTTP user agent
-2. `Bootstrapper.Initialize` creates Core services and applies host registrations
-3. `App` creates the window, localizer, native file picker, URI launcher, and view models
-4. Asynchronous initialization prepares optional remote data while the loading screen is visible
+[DesktopCommandLine](../../../../Sources/Hyprism.Desktop/Platform/DesktopCommandLine.cs) handles `--help`, `--version`, `--list-instances`, `--list-profiles`, and `--current-profile` before window activation or service registration. These commands print to standard output and exit. Invalid arguments return exit code `2`. Read errors and unknown profile IDs return `1` with a localized message on standard error.
+
+Before initializing Core, Desktop checks for a running window for the current user and data directory. [DesktopRequests](../../../../Sources/Hyprism.Desktop/Platform/DesktopRequests.cs) uses a named mutex to choose the first process. Later invocations send the optional instance and profile IDs together over a current-user-only named pipe and exit when the request is queued. An empty request activates the window. The first process queues requests during startup.
+
+1. Desktop configures rendering, launcher version, and the shared HTTP user agent.
+2. `Bootstrapper.Initialize` creates Core services and applies host registrations.
+3. `App` creates the window, localizer, native file picker, URI launcher, and view models.
+4. Asynchronous initialization prepares optional remote data while the loading screen is visible.
 5. On a new installation without profiles or instances, Desktop reveals the setup wizard after loading. The wizard uses the settings and profile services and records completion after a profile is ready.
-6. Window shutdown cancels bootstrap work, disposes view models and services, and closes the launcher log.
+6. Once loading finishes, Desktop handles [profile selection](/user-guide/profiles#profile-commands) and [direct launch requests](/user-guide/instances-profiles-mods#direct-launch). A combined request checks that the instance exists and is idle before changing the profile. The regular [install and launch workflow](/architecture/game-lifecycle) starts only after the requested profile is active.
+7. Window shutdown cancels bootstrap work, disposes view models and services, closes the launcher log, and releases the pipe and mutex.
 
 A Local Node already attached to a game has a separate lifetime and continues until that game exits
 

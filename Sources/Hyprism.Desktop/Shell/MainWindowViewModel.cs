@@ -181,6 +181,29 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable,
     public bool IsSettings => CurrentPage == SettingsPage;
     public bool IsPlaceholderPage => !IsInstances && !IsNews && !IsProfiles && !IsSettings;
 
+    internal Task HandleRequestAsync(DesktopRequest request)
+    {
+        bool ActivateProfile()
+        {
+            if (request.ProfileId is null || Profiles.TryActivateProfile(request.ProfileId, Instances.IsBusy))
+                return true;
+
+            Navigate(ProfilesPage);
+            return false;
+        }
+
+        if (request.InstanceId is { } instanceId)
+        {
+            if (!IsInstances)
+                Navigate(InstancesPage);
+            return Instances.LaunchInstanceAsync(instanceId, ActivateProfile);
+        }
+
+        if (request.ProfileId is not null && ActivateProfile())
+            Navigate(ProfilesPage);
+        return Task.CompletedTask;
+    }
+
     [RelayCommand]
     private void Navigate(string? page)
     {

@@ -10,14 +10,23 @@ param(
 $ErrorActionPreference = 'Stop'
 if (-not $IsWindows) { throw 'Installer tests require Windows' }
 
-$launcherPath = Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'Hyprism\Hyprism Launcher.exe'
+$installDirectory = Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'Hyprism'
+$launcherPath = Join-Path $installDirectory 'Hyprism Launcher.exe'
+$cliPath = Join-Path $installDirectory 'hyprism.exe'
 $shortcutPaths = @(
     (Join-Path ([Environment]::GetFolderPath('CommonDesktopDirectory')) 'Hyprism Launcher.lnk'),
     (Join-Path ([Environment]::GetFolderPath('CommonPrograms')) 'Hyprism Launcher.lnk')
 )
-foreach ($path in @($launcherPath) + $shortcutPaths) {
+foreach ($path in @($launcherPath, $cliPath) + $shortcutPaths) {
     if (Test-Path -LiteralPath $path) { throw "Installer tests require a clean machine: $path already exists" }
 }
+
+function Test-HyprismMachinePath {
+    $entries = [Environment]::GetEnvironmentVariable('Path', 'Machine') -split ';'
+    return ($entries | ForEach-Object { $_.Trim().TrimEnd('\') }) -contains $installDirectory
+}
+
+if (Test-HyprismMachinePath) { throw 'Installer tests require a machine without Hyprism on PATH' }
 
 New-Item -ItemType Directory -Path $LogDirectory -Force | Out-Null
 $installer = New-Object -ComObject WindowsInstaller.Installer
@@ -59,6 +68,16 @@ foreach ($pattern in @('*.msi', '*-setup.exe')) {
     Invoke-Installer $command $installArguments $installLog
     try {
         if (-not (Test-Path -LiteralPath $launcherPath -PathType Leaf)) { throw "Launcher missing: $launcherPath" }
+        if (-not (Test-HyprismMachinePath)) { throw 'Hyprism is missing from the machine PATH' }
+        $oldPath = $env:Path
+        try {
+            $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine')
+            if ((Get-Command hyprism -CommandType Application).Source -ne $cliPath) { throw 'Unexpected hyprism command' }
+            $help = hyprism --help | Out-String
+            if ($LASTEXITCODE -ne 0 -or $help -notmatch '--list-profiles') { throw 'hyprism --help failed' }
+        } finally {
+            $env:Path = $oldPath
+        }
         foreach ($shortcutPath in $shortcutPaths) {
             if (-not (Test-Path -LiteralPath $shortcutPath -PathType Leaf)) { throw "Shortcut missing: $shortcutPath" }
             $target = Get-ComProperty $installer 'ShortcutTarget' @($shortcutPath)
@@ -71,8 +90,9 @@ foreach ($pattern in @('*.msi', '*-setup.exe')) {
         Invoke-Installer $command $uninstallArguments $uninstallLog
     }
 
-    foreach ($path in @($launcherPath) + $shortcutPaths) {
+    if (Test-HyprismMachinePath) { throw 'Uninstall left Hyprism on the machine PATH' }
+    foreach ($path in @($launcherPath, $cliPath) + $shortcutPaths) {
         if (Test-Path -LiteralPath $path) { throw "Uninstall left a file behind: $path" }
     }
-    Write-Output "Install, shortcut targets, and uninstall passed: $($package.Name)"
+    Write-Output "Install, command, shortcut targets, and uninstall passed: $($package.Name)"
 }

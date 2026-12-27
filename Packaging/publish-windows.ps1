@@ -91,6 +91,9 @@ try {
     if (-not (Test-Path $launcherAppHost)) {
         throw 'Expected Windows apphost was not published: Hyprism Launcher.exe'
     }
+    if (-not (Test-Path (Join-Path $publishDirectory 'hyprism.exe') -PathType Leaf)) {
+        throw 'Expected Windows console apphost was not published: hyprism.exe'
+    }
     if (-not (Test-Path (Join-Path $publishDirectory 'Hyprism.LocalNode.exe'))) {
         throw 'Expected Windows apphost was not published: Hyprism.LocalNode.exe'
     }

@@ -482,6 +482,20 @@ SPDX-License-Identifier: GPL-3.0-only
     </Border>
   </Grid>
 
+    <Border Classes="uiPopupSurface"
+            IsVisible="{Binding HasInstanceActionError}"
+            HorizontalAlignment="Center" VerticalAlignment="Top"
+            MaxWidth="560" Margin="16" Padding="16,8" ZIndex="220">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+        <TextBlock Text="{Binding InstanceActionError}" TextWrapping="Wrap" VerticalAlignment="Center"
+                   Foreground="{DynamicResource DangerSoftBrush}" />
+        <Button Grid.Column="1" Classes="quietAction" Command="{Binding DismissInstanceActionErrorCommand}"
+                AutomationProperties.Name="{Binding CloseLabel}" ToolTip.Tip="{Binding CloseLabel}">
+          <PathIcon Data="{StaticResource CloseIcon}" Width="15" Height="15" />
+        </Button>
+      </Grid>
+    </Border>
+
     <controls:OverlayModal x:Name="JsonImportSourceWarningModal"
                            BackdropTarget="{Binding ElementName=InstancesLayout}"
                            InitialFocusTarget="{Binding ElementName=JsonImportSourceWarningConfirmButton}"

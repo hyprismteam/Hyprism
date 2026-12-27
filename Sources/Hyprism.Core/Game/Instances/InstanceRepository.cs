@@ -145,21 +145,18 @@ public partial class InstanceRepository : IInstanceRepository
         RaiseInstancesChanged();
     }
 
+    private static string ResolveInstanceRoot(string appDir, string? instanceDirectory)
+    {
+        var root = string.IsNullOrWhiteSpace(instanceDirectory)
+            ? "Instances"
+            : Environment.ExpandEnvironmentVariables(instanceDirectory);
+        return Path.GetFullPath(root, Path.GetFullPath(appDir));
+    }
+
     /// <inheritdoc/>
     public string GetInstanceRoot()
     {
-        var config = GetConfig();
-        var root = string.IsNullOrWhiteSpace(config.InstanceDirectory)
-            ? Path.Combine(_appDir, "Instances")
-            : config.InstanceDirectory;
-
-        root = Environment.ExpandEnvironmentVariables(root);
-
-        if (!Path.IsPathRooted(root))
-        {
-            root = Path.GetFullPath(Path.Combine(_appDir, root));
-        }
-
+        var root = ResolveInstanceRoot(_appDir, GetConfig().InstanceDirectory);
         try
         {
             Directory.CreateDirectory(root);
@@ -265,6 +262,9 @@ public partial class InstanceRepository : IInstanceRepository
     /// </summary>
     /// <returns>All instance roots, including legacy roots</returns>
     public IEnumerable<string> GetInstanceRootsIncludingLegacy()
+        => GetInstanceRootsIncludingLegacy(_appDir, GetInstanceRoot());
+
+    private static IEnumerable<string> GetInstanceRootsIncludingLegacy(string appDir, string instanceRoot)
     {
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         IEnumerable<string> YieldIfExists(string path)
@@ -279,7 +279,7 @@ public partial class InstanceRepository : IInstanceRepository
             }
         }
 
-        foreach (var root in YieldIfExists(GetInstanceRoot()))
+        foreach (var root in YieldIfExists(instanceRoot))
         {
             yield return root;
         }
@@ -297,7 +297,7 @@ public partial class InstanceRepository : IInstanceRepository
             }
         }
 
-        var oldInstanceDir = Path.Combine(_appDir, "instance");
+        var oldInstanceDir = Path.Combine(appDir, "instance");
         foreach (var r in YieldIfExists(oldInstanceDir))
         {
             yield return r;
@@ -1172,6 +1172,62 @@ public partial class InstanceRepository : IInstanceRepository
         return LoadInstanceCache().FirstOrDefault(i => i.Id == instanceId);
     }
 
+    /// <summary>
+    /// Lists existing instances without creating directories, migrating files or updating the registry.
+    /// </summary>
+    /// <param name="appDir">The launcher data directory.</param>
+    /// <param name="instanceDirectory">The configured instance directory, or null for the default location.</param>
+    /// <returns>One entry per instance ID with a positive build number.</returns>
+    public static IEnumerable<InstanceInfo> ReadInstanceList(string appDir, string? instanceDirectory)
+    {
+        var root = ResolveInstanceRoot(appDir, instanceDirectory);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var directory in EnumerateInstanceDirectories(GetInstanceRootsIncludingLegacy(appDir, root)))
+        {
+            var path = LauncherJsonFile.FindExisting(directory, "Meta.json");
+            if (path is null)
+                continue;
+
+            InstanceInfo? instance;
+            try
+            {
+                instance = JsonSerializer.Deserialize<InstanceInfo>(File.ReadAllText(path), JsonOptions);
+            }
+            catch (Exception ex) when (ex is JsonException or FileNotFoundException or DirectoryNotFoundException)
+            {
+                // A broken or concurrently removed entry should not hide the rest of the library.
+                continue;
+            }
+
+            if (instance is { Version: > 0 } && !string.IsNullOrWhiteSpace(instance.Id) && seen.Add(instance.Id))
+                yield return instance;
+        }
+    }
+
+    private static IEnumerable<string> EnumerateInstanceDirectories(IEnumerable<string> roots)
+    {
+        foreach (var root in roots)
+        {
+            if (!Directory.Exists(root)) continue;
+
+            foreach (var directory in Directory.EnumerateDirectories(root))
+            {
+                if (Guid.TryParse(Path.GetFileName(directory), out _))
+                    yield return directory;
+            }
+
+            foreach (var branchDir in Directory.EnumerateDirectories(root))
+            {
+                var branchName = Path.GetFileName(branchDir);
+                if (!branchName.Equals("release", StringComparison.OrdinalIgnoreCase) &&
+                    !branchName.Equals("pre-release", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                foreach (var directory in Directory.EnumerateDirectories(branchDir))
+                    yield return directory;
+            }
+        }
+    }
+
     /// <inheritdoc/>
     public void SyncInstancesWithConfig()
     {
@@ -1214,31 +1270,8 @@ public partial class InstanceRepository : IInstanceRepository
             };
         }
 
-        foreach (var root in GetInstanceRootsIncludingLegacy())
-        {
-            if (!Directory.Exists(root)) continue;
-
-            foreach (var instanceDir in Directory.GetDirectories(root))
-            {
-                var dirName = Path.GetFileName(instanceDir);
-                if (dirName.Equals("release", StringComparison.OrdinalIgnoreCase) ||
-                    dirName.Equals("pre-release", StringComparison.OrdinalIgnoreCase))
-                    continue;
-                if (!Guid.TryParse(dirName, out _))
-                    continue;
-                ProcessInstanceDir(instanceDir);
-            }
-
-            foreach (var branchDir in Directory.GetDirectories(root))
-            {
-                var branchName = Path.GetFileName(branchDir);
-                if (!branchName.Equals("release", StringComparison.OrdinalIgnoreCase) &&
-                    !branchName.Equals("pre-release", StringComparison.OrdinalIgnoreCase))
-                    continue;
-                foreach (var instanceDir in Directory.GetDirectories(branchDir))
-                    ProcessInstanceDir(instanceDir);
-            }
-        }
+        foreach (var directory in EnumerateInstanceDirectories(GetInstanceRootsIncludingLegacy()))
+            ProcessInstanceDir(directory);
 
         var synced = discoveredById.Values
             .OrderBy(instance => cachedOrder.TryGetValue(instance.Id, out var index) ? index : int.MaxValue)

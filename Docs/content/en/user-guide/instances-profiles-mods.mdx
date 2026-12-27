@@ -74,6 +74,38 @@ If you just launched the game and the pointer is still on the button, move it aw
 
 Only one process can use an instance at a time. Instances can share game files on disk while keeping worlds, mods, and launch files separate. Hyprism uses file copies where the filesystem cannot share them.
 
+## Launch from a shortcut or another launcher {/* #direct-launch */}
+
+By default, Hyprism uses your current profile and the usual sign-in process. To [select a different profile](/user-guide/profiles#profile-commands) for this and future launches, add `--profile` followed by its ID to the launch command. If the game is missing from the instance, Hyprism installs it before launching.
+
+1. In **Instances**, open the three-dot menu next to the instance name.
+2. Select **Create shortcut** and choose where to save it.
+3. Open the saved file to start that instance. Hyprism creates a `.lnk` on Windows, a `.desktop` on Linux, or a `.command` on macOS.
+
+![Instance menu with Create shortcut between Edit and Delete](/img/user/en/instance-shortcut.png)
+
+### Find the instance ID {/* #instance-id */}
+
+Run this command to see each instance's ID next to its name. If `hyprism` is unavailable in your terminal, use the path to the Hyprism executable.
+
+```bash
+hyprism --list-instances
+```
+
+Copy the ID from the row you want. If several instances share a name, select **Open Folder** in the instance menu and match the `Id` in `Meta.json` to the list.
+
+To add the instance to another game library, set Hyprism as the executable and pass `--launch` followed by the ID as the arguments. To launch from the terminal, replace the example ID with yours.
+
+```bash
+hyprism --launch 6c9e3030-1109-47a2-9448-823d927bc2cc
+```
+
+An open Hyprism window handles the request. Repeating it leaves an installation or game in progress. If Hyprism cannot find the ID, it shows an error. Check the ID again if you deleted and reimported the instance.
+
+Use `hyprism --help` for a summary of the commands and `hyprism --version` for the launcher version. These commands and `--list-instances` print their results in the terminal without opening or activating a window.
+
+The terminal uses the launcher language. Before the first launch, Hyprism uses the system language if supported, otherwise English. Instance names and IDs stay unchanged.
+
 ## Edit an instance
 
 1. Open **Instances** and select the instance.

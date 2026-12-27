@@ -69,6 +69,28 @@ public class JsonProfileRepository : IProfileRepository
     private string GetProfileCachePath() =>
         LauncherJsonFile.GetPath(GetProfilesFolder(), "Profiles.json", "profiles.json");
 
+    // Profile initializes a missing Id with a new GUID. A read-only listing must only show saved IDs.
+    private sealed record SavedProfile(string? Id, string? Name, string? UUID);
+
+    /// <summary>
+    /// Reads saved profile IDs and names in display order without creating or migrating files.
+    /// </summary>
+    public static IEnumerable<(string Id, string Name)> ReadProfileList(string appDir)
+    {
+        var root = LauncherUtilities.GetProfilesRootPath(appDir);
+        var path = LauncherJsonFile.FindExisting(root, "Profiles.json", "profiles.json");
+        if (path is null)
+            yield break;
+
+        var profiles = JsonSerializer.Deserialize<SavedProfile?[]>(File.ReadAllText(path), _profileJsonOpts);
+        foreach (var profile in profiles ?? [])
+        {
+            if (!string.IsNullOrWhiteSpace(profile?.Id) && !string.IsNullOrWhiteSpace(profile.Name) &&
+                !string.IsNullOrWhiteSpace(profile.UUID))
+                yield return (profile.Id, profile.Name);
+        }
+    }
+
     /// <summary>
     /// Loads the profile list from Profiles.json
     /// </summary>

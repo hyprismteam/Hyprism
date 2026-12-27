@@ -21,6 +21,17 @@ public class JsonConfigStore : IConfigStore
     public Config Configuration => _config;
 
     /// <summary>
+    /// Reads the saved configuration without creating files or running migrations.
+    /// </summary>
+    /// <param name="appDataPath">The launcher data directory.</param>
+    /// <returns>The saved configuration, or null if the configuration file is absent.</returns>
+    public static Config? ReadExisting(string appDataPath)
+    {
+        var path = LauncherJsonFile.FindExisting(appDataPath, "Config.json");
+        return path is null ? null : JsonSerializer.Deserialize<Config>(File.ReadAllText(path), JsonDefaults.CaseInsensitive);
+    }
+
+    /// <summary>
     /// Initializes a new instance of the <see cref="JsonConfigStore"/> class.
     /// Loads existing configuration or creates a new one with default values.
     /// </summary>
