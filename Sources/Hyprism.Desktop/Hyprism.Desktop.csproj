@@ -39,4 +39,13 @@ SPDX-License-Identifier: GPL-3.0-only
     <AvaloniaResource Include="Assets/**" Exclude="@(AvaloniaXaml)" />
   </ItemGroup>
 
+  <!-- The shell waits for the console apphost. Desktop shortcuts keep the windowed apphost. -->
+  <Target Name="PublishWindowsCommand" AfterTargets="Publish" Condition="'$(RuntimeIdentifier)' == 'win-x64'">
+    <CreateAppHost AppHostSourcePath="$(AppHostSourcePath)"
+                   AppHostDestinationPath="$(PublishDir)hyprism.exe"
+                   AppBinaryName="$(AssemblyName)$(TargetExt)"
+                   IntermediateAssembly="@(IntermediateAssembly->'%(FullPath)')"
+                   WindowsGraphicalUserInterface="false" />
+  </Target>
+
 </Project>

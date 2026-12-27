@@ -172,8 +172,6 @@ fi
 
 STAGED_APP="$TEMP_DIR/$APP_BUNDLE_NAME"
 ditto "$SOURCE_APP" "$STAGED_APP"
-hdiutil detach "$MOUNT_POINT" >/dev/null
-MOUNTED=0
 
 INSTALL_DIR="${HYPRISM_INSTALL_DIR:-$HOME/Applications}"
 TARGET_APP="$INSTALL_DIR/$APP_BUNDLE_NAME"
@@ -186,3 +184,8 @@ mv "$STAGED_APP" "$TARGET_APP"
 echo "[+] Installed Hyprism Launcher $VERSION"
 echo "[+] Application: $TARGET_APP"
 echo "[+] Launch with: open \"$TARGET_APP\""
+
+# Older release images only include the app bundle.
+if [ -f "$MOUNT_POINT/Install hyprism.command" ]; then
+    /bin/sh "$MOUNT_POINT/Install hyprism.command" "$TARGET_APP"
+fi

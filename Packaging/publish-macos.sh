@@ -98,6 +98,7 @@ codesign --verify --deep --strict "$APP_DIR"
 DMG_STAGE="$BUILD_ROOT/dmg"
 mkdir -p "$DMG_STAGE"
 cp -R "$APP_DIR" "$DMG_STAGE/$APP_NAME.app"
+install -m 755 "$PACKAGING_DIR/macos/install-cli.sh" "$DMG_STAGE/Install hyprism.command"
 ln -s /Applications "$DMG_STAGE/Applications"
 hdiutil create \
     -volname "$APP_NAME" \

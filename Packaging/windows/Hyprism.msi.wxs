@@ -24,6 +24,8 @@
           <Exclude Files="$(var.PublishDir)\Hyprism Launcher.exe" />
         </Files>
         <Component Id="LauncherExecutable">
+          <Environment Id="HyprismPath" Name="Path" Value="[INSTALLFOLDER]"
+                       Action="set" Part="last" System="yes" Permanent="no" />
           <File Id="LauncherExecutable" Source="$(var.PublishDir)\Hyprism Launcher.exe" KeyPath="yes">
             <Shortcut Id="DesktopShortcut"
                       Directory="DesktopFolder"
