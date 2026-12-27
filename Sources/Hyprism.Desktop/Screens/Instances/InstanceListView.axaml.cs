@@ -63,6 +63,9 @@ public sealed partial class InstanceListView : UserControl
     private void OnEditInstanceMenuClicked(object? sender, RoutedEventArgs args)
         => SelectInstanceForMenuAction(sender, args)?.BeginEditManagedInstanceCommand.Execute(null);
 
+    private void OnCreateShortcutMenuClicked(object? sender, RoutedEventArgs args)
+        => SelectInstanceForMenuAction(sender, args)?.CreateManagedInstanceShortcutCommand.Execute(null);
+
     private void OnDeleteInstanceMenuClicked(object? sender, RoutedEventArgs args)
         => SelectInstanceForMenuAction(sender, args)?.RequestManagedInstanceDeletionCommand.Execute(null);
 

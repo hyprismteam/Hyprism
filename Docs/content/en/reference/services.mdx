@@ -32,7 +32,11 @@ Contracts are colocated with implementations. `Application/Ports` contains only 
 
 ## Read an instance snapshot
 
-A consumer receives the narrowest interface it needs. For example, this helper lists persisted instances without constructing the entire launch graph:
+The [instance list command](/user-guide/instances-profiles-mods#instance-id) uses [`JsonConfigStore.ReadExisting`](../../../../Sources/Hyprism.Core/Infrastructure/JsonConfigStore.cs) to read the saved language and instance directory without creating or migrating files. It passes the data directory and the configured instance directory to [`InstanceRepository.ReadInstanceList`](../../../../Sources/Hyprism.Core/Game/Instances/InstanceRepository.cs).
+
+The repository reads instance metadata in the configured and recognized legacy directories without writing the registry. It skips malformed metadata and entries without an ID or positive build number.
+
+Inside the launcher, use `IInstanceRepository.GetCachedInstances()` to read the registry in display order.
 
 ```csharp
 using Hyprism.Core.Game.Instances;
@@ -43,6 +47,12 @@ static void PrintInstances(IInstanceRepository instances)
         Console.WriteLine($"{instance.Id}: {instance.Name}");
 }
 ```
+
+## Read and select profiles
+
+The [profile commands](/user-guide/profiles#profile-commands) use [`JsonProfileRepository.ReadProfileList`](../../../../Sources/Hyprism.Core/Accounts/Profiles/JsonProfileRepository.cs) to read profile IDs and names from `Profiles/Profiles.json` in saved order. This method skips records missing an ID, name, or player UUID. It leaves files untouched and never reads session credentials. `Config.SelectedProfileId` identifies the active row.
+
+The Desktop host uses `IProfileRepository.SwitchProfile` for both the profile screen and `--profile`. It reloads the session through `IHytaleAuthenticator.ReloadSessionForCurrentProfile` after a successful switch. A failed switch cancels the requested launch.
 
 ## Address a launch explicitly
 

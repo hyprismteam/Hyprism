@@ -167,6 +167,16 @@ public sealed class DocumentationScreenshotTests
 
         await CapturePageAsync("instances", "instances.png");
         var instancesView = window.GetVisualDescendants().OfType<InstancesView>().Single();
+        var instance = viewModel.AllInstances[0];
+        var menu = instancesView.GetVisualDescendants().OfType<FadingPopup>()
+            .Single(popup => popup.DataContext == instance);
+        instance.IsMenuOpen = true;
+        await AvaloniaTestWait.UntilAsync(() => menu.IsOpen && menu.Child?.Opacity == 1,
+            "instance menu to finish opening");
+        using (var frame = RenderAtCaptureScale(menu.Child!))
+            frame.Save(Path.Combine(outputDirectory, "instance-shortcut.png"), PngBitmapEncoderOptions.Default);
+        instance.IsMenuOpen = false;
+        await AvaloniaTestWait.UntilAsync(() => !menu.IsOpen, "instance menu to close");
         var localizer = new StringLocalizer(language);
         var installedMods = new[]
         {

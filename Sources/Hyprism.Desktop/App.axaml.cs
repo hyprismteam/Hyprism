@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Threading;
@@ -135,6 +136,21 @@ public sealed partial class App : Application
             viewModel.BeginOnboardingIfNeeded();
             viewModel.CompleteStartupLoading();
         });
+
+        var requests = services.GetRequiredService<DesktopRequests>();
+        await foreach (var request in requests.Reader.ReadAllAsync(cancellationToken))
+        {
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (cancellationToken.IsCancellationRequested)
+                    return;
+
+                if (mainWindow.WindowState == WindowState.Minimized)
+                    mainWindow.WindowState = WindowState.Normal;
+                mainWindow.Activate();
+                _ = viewModel.HandleRequestAsync(request);
+            });
+        }
     }
 
     private static MainWindowViewModel CreateMainWindowViewModel(

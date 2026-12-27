@@ -78,6 +78,60 @@ Vous devrez peut-être réinstaller le jeu si vous changez de lecteur</value>
   <data name="app.version" xml:space="preserve">
     <value>Hyprism {0}</value>
   </data>
+  <data name="cli.usage" xml:space="preserve">
+    <value>Utilisation : {0} [options]</value>
+  </data>
+  <data name="cli.open" xml:space="preserve">
+    <value>Sans option, Hyprism ouvre la fenêtre du lanceur ou active la fenêtre déjà ouverte.</value>
+  </data>
+  <data name="cli.help" xml:space="preserve">
+    <value>Afficher cette aide.</value>
+  </data>
+  <data name="cli.version" xml:space="preserve">
+    <value>Afficher la version du lanceur.</value>
+  </data>
+  <data name="cli.listInstances" xml:space="preserve">
+    <value>Lister les identifiants et les noms des instances.</value>
+  </data>
+  <data name="cli.listProfiles" xml:space="preserve">
+    <value>Afficher les ID et les pseudos des profils.</value>
+  </data>
+  <data name="cli.currentProfile" xml:space="preserve">
+    <value>Afficher l’ID et le pseudo du profil actif.</value>
+  </data>
+  <data name="cli.profile" xml:space="preserve">
+    <value>Choisir et enregistrer le profil actif. Compatible avec {0}.</value>
+  </data>
+  <data name="cli.launch" xml:space="preserve">
+    <value>Lancer une instance avec le profil actuel.</value>
+  </data>
+  <data name="cli.alias" xml:space="preserve">
+    <value>Équivaut à {0}.</value>
+  </data>
+  <data name="cli.versionOutput" xml:space="preserve">
+    <value>Version de Hyprism : {0}</value>
+  </data>
+  <data name="cli.noInstances" xml:space="preserve">
+    <value>Aucune instance trouvée.</value>
+  </data>
+  <data name="cli.noCurrentProfile" xml:space="preserve">
+    <value>Aucun profil actif.</value>
+  </data>
+  <data name="cli.profilesError" xml:space="preserve">
+    <value>Impossible de lire Profiles.json. Vérifiez le fichier et ses autorisations.</value>
+  </data>
+  <data name="cli.profileNotFound" xml:space="preserve">
+    <value>Profil {0} introuvable. Vérifiez l’ID avec {1}.</value>
+  </data>
+  <data name="cli.configError" xml:space="preserve">
+    <value>Impossible de lire Config.json. Vérifiez le fichier et réessayez.</value>
+  </data>
+  <data name="cli.listError" xml:space="preserve">
+    <value>Impossible de lire le dossier des instances. Vérifiez le chemin et les droits d’accès.</value>
+  </data>
+  <data name="cli.forwardError" xml:space="preserve">
+    <value>Impossible de contacter la fenêtre de Hyprism déjà ouverte.</value>
+  </data>
   <data name="common.all" xml:space="preserve">
     <value>Tous</value>
   </data>
@@ -2532,6 +2586,12 @@ Vous devrez peut-être réinstaller le jeu si vous changez de lecteur</value>
   <data name="instances.actions.openFolder" xml:space="preserve">
     <value>Ouvrir le dossier</value>
   </data>
+  <data name="instances.actions.createShortcut" xml:space="preserve">
+    <value>Créer un raccourci</value>
+  </data>
+  <data name="instances.actions.notFound" xml:space="preserve">
+    <value>Aucune instance trouvée avec l’identifiant {0}.</value>
+  </data>
   <data name="instances.actions.play" xml:space="preserve">
     <value>Lancer</value>
   </data>
@@ -2579,6 +2639,12 @@ Vous devrez peut-être réinstaller le jeu si vous changez de lecteur</value>
   </data>
   <data name="onboarding.warning.title" xml:space="preserve">
     <value>Aucune source de téléchargement</value>
+  </data>
+  <data name="profiles.switchBusy" xml:space="preserve">
+    <value>Terminez l’opération en cours avant de changer de profil.</value>
+  </data>
+  <data name="profiles.switchFailed" xml:space="preserve">
+    <value>Impossible de changer de profil. Réessayez.</value>
   </data>
   <data name="profiles.setActive" xml:space="preserve">
     <value>Sélectionner</value>

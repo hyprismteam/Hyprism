@@ -22,12 +22,35 @@ namespace Hyprism.Desktop;
 internal static class Program
 {
     [STAThread]
-    public static void Main(string[] args)
+    public static int Main(string[] args)
     {
+        var command = DesktopCommandLine.Parse(args, out var request);
+        if (command is not (DesktopCommand.Open or DesktopCommand.Launch))
+            return DesktopCommandLine.Run(command);
+
+        var appDir = LauncherUtilities.GetEffectiveAppDir();
+        if (request.ProfileId is { } profileId && !DesktopCommandLine.CheckProfile(appDir, profileId))
+            return 1;
+        using var requests = new DesktopRequests(appDir, request);
+        if (!requests.IsPrimary)
+        {
+            try
+            {
+                requests.ForwardAsync(request).GetAwaiter().GetResult();
+                return 0;
+            }
+            catch (Exception ex) when (ex is IOException or OperationCanceledException or UnauthorizedAccessException)
+            {
+                DesktopCommandLine.ReportError("cli.forwardError");
+                return 1;
+            }
+        }
+
         Logger.CaptureOriginalConsole();
         LauncherUserAgent.ConfigureVersion(DesktopApplicationInfo.Version);
         DesktopRuntime.Services = Bootstrapper.Initialize(services =>
         {
+            services.AddSingleton(requests);
             services.AddSingleton<DesktopSettingsStore>();
             services.AddSingleton<IDesktopSettingsStore>(provider =>
                 provider.GetRequiredService<DesktopSettingsStore>());
@@ -52,7 +75,7 @@ internal static class Program
                     provider.GetRequiredService<IDesktopSettingsStore>()));
         });
 
-        BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+        return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
     }
 
     public static AppBuilder BuildAvaloniaApp()

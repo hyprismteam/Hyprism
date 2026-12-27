@@ -321,6 +321,10 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
     private string _instanceContentError = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasInstanceActionError))]
+    private string? _instanceActionError;
+
+    [ObservableProperty]
     private string _installedModsSearchQuery = string.Empty;
 
     [ObservableProperty]
@@ -694,6 +698,9 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
     public string ManagedInstancePlayLabel => _localizer["instances.actions.play"];
     public string ManagedInstanceInstallLabel => _localizer["instances.actions.install"];
     public string ManagedInstanceOpenFolderLabel => _localizer["instances.actions.openFolder"];
+    public string CreateShortcutLabel => _localizer["instances.actions.createShortcut"];
+    public bool HasInstanceActionError => InstanceActionError is not null;
+    public string CloseLabel => _localizer["common.close"];
     public string EditInstanceLabel => _localizer["editor.action"];
     public string EditInstanceTitle => _localizer["instances.editInstance"];
     public string EditInstanceNameLabel => _localizer["instances.instanceName"];
@@ -712,7 +719,7 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
     public bool HasPendingManagedInstanceDeletion => PendingManagedInstanceDeletion is not null;
     public bool HasInstanceDeletionError => !string.IsNullOrEmpty(InstanceDeletionError);
     public string PendingManagedInstanceName => PendingManagedInstanceDeletion is { } instance
-        ? FormatInstanceName(instance.Name, instance.Version, instance.VersionName)
+        ? FormatInstanceName(instance, _localizer)
         : string.Empty;
     public string ManagedInstanceDeleteLabel => _localizer["instances.actions.delete"];
     public string ManagedInstanceDeleteTitle => _localizer["confirmation.title"];
@@ -2872,6 +2879,36 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
 
     #endregion
 
+    [RelayCommand]
+    private void DismissInstanceActionError() => InstanceActionError = null;
+
+    internal async Task LaunchInstanceAsync(string instanceId, Func<bool>? activateProfile = null)
+    {
+        try
+        {
+            InstanceActionError = null;
+            var target = AllInstances.FirstOrDefault(item =>
+                string.Equals(item.Id, instanceId, StringComparison.OrdinalIgnoreCase));
+            if (target is null)
+            {
+                InstanceActionError = _localizer.Format("instances.actions.notFound", instanceId);
+                return;
+            }
+
+            if (IsInstanceBusy(target.Id) || _gameProcess.IsInstanceRunning(target.Id))
+                return;
+
+            OpenInstanceDetails(target.Id);
+            if (_managedInstance is { } instance && instance.Id == target.Id &&
+                CanRunManagedInstanceAction && !IsManagedInstanceActionActive && (activateProfile?.Invoke() ?? true))
+                await StartInstanceAsync(instance);
+        }
+        catch (Exception ex)
+        {
+            InstanceActionError = ex.Message;
+        }
+    }
+
     [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task RunManagedInstanceAsync()
     {
@@ -2891,6 +2928,11 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
             return;
         }
 
+        await StartInstanceAsync(instance);
+    }
+
+    private async Task StartInstanceAsync(InstanceInfo instance)
+    {
         _managedInstanceActionInstanceId = instance.Id;
         _managedInstanceActionStartedAtUtc = DateTime.UtcNow;
         _managedInstanceActionStartedWithInstall = !instance.IsInstalled;
@@ -2902,7 +2944,7 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
         ActivityProgress = 0;
         ActivityProgressText = "0%";
         ActivityTitle = _localizer["common.loading"];
-        ActivityDetail = FormatInstanceName(instance.Name, instance.Version, instance.VersionName);
+        ActivityDetail = FormatInstanceName(instance, _localizer);
         NotifyManagedInstanceActionStateChanged();
         UpdateManagedInstanceActionTimer();
 
@@ -2937,6 +2979,23 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
 
             if (!_completedManagedActivityGenerations.Remove(actionGeneration))
                 EndInstanceActivity(instance.Id);
+        }
+    }
+
+    [RelayCommand]
+    private async Task CreateManagedInstanceShortcutAsync()
+    {
+        if (_managedInstance is not { } instance || _filePicker is null)
+            return;
+
+        InstanceActionError = null;
+        try
+        {
+            await InstanceShortcut.SaveAsync(_filePicker, ManagedInstanceName, instance.Id, CreateShortcutLabel);
+        }
+        catch (Exception ex)
+        {
+            InstanceActionError = ex.Message;
         }
     }
 
@@ -3337,8 +3396,8 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
 
                 return new InstanceItemViewModel(
                     instance.Id,
-                    FormatInstanceName(instance.Name, instance.Version, instance.VersionName),
-                    FormatVersion(instance.Version, instance.VersionName),
+                    FormatInstanceName(instance, _localizer),
+                    FormatVersion(instance, _localizer),
                     FormatBranch(instance.Branch),
                     instance.IsInstalled,
                     string.Equals(instance.Id, managedInstanceId, StringComparison.Ordinal),
@@ -3904,13 +3963,10 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
             return;
         }
 
-        SelectedInstanceName = FormatInstanceName(
-            _selectedInstance.Name,
-            _selectedInstance.Version,
-            _selectedInstance.VersionName);
-        SelectedInstanceMeta = $"{FormatBranch(_selectedInstance.Branch)}  ·  {FormatVersion(_selectedInstance.Version, _selectedInstance.VersionName)}";
+        SelectedInstanceName = FormatInstanceName(_selectedInstance, _localizer);
+        SelectedInstanceMeta = $"{FormatBranch(_selectedInstance.Branch)}  ·  {FormatVersion(_selectedInstance, _localizer)}";
         SelectedInstanceBranch = FormatBranch(_selectedInstance.Branch);
-        SelectedInstanceVersion = FormatVersion(_selectedInstance.Version, _selectedInstance.VersionName);
+        SelectedInstanceVersion = FormatVersion(_selectedInstance, _localizer);
         SelectedInstancePlayTime = FormatPlayTime(GetSelectedInstancePlayTimeSeconds());
         SelectedInstanceState = _selectedInstance.IsInstalled
             ? _localizer["instances.status.ready"]
@@ -3947,12 +4003,9 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
             return;
         }
 
-        ManagedInstanceName = FormatInstanceName(
-            _managedInstance.Name,
-            _managedInstance.Version,
-            _managedInstance.VersionName);
+        ManagedInstanceName = FormatInstanceName(_managedInstance, _localizer);
         ManagedInstanceBranch = FormatBranch(_managedInstance.Branch);
-        ManagedInstanceVersion = FormatVersion(_managedInstance.Version, _managedInstance.VersionName);
+        ManagedInstanceVersion = FormatVersion(_managedInstance, _localizer);
         ManagedInstancePlayTime = FormatPlayTime(GetManagedInstancePlayTimeSeconds());
         var instancePath = _instances.GetInstancePathById(_managedInstance.Id);
         ManagedInstanceNotes = instancePath is null
@@ -3962,15 +4015,15 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
             ? _localizer["instances.status.ready"]
             : _localizer["instances.status.notInstalled"];
     }
-    private string FormatVersion(int version, string? versionName)
-        => version <= 0
-            ? _localizer["common.unknown"]
-            : string.IsNullOrWhiteSpace(versionName) ? version.ToString() : versionName;
+    private static string FormatVersion(InstanceInfo instance, StringLocalizer localizer)
+        => instance.Version <= 0
+            ? localizer["common.unknown"]
+            : string.IsNullOrWhiteSpace(instance.VersionName) ? instance.Version.ToString() : instance.VersionName;
 
-    private string FormatInstanceName(string name, int version, string? versionName)
-        => string.Equals(name, InstanceMeta.DefaultName, StringComparison.Ordinal)
-            ? $"{InstanceMeta.DefaultName} {FormatVersion(version, versionName)}"
-            : name;
+    internal static string FormatInstanceName(InstanceInfo instance, StringLocalizer localizer)
+        => instance.Name == InstanceMeta.DefaultName
+            ? $"{InstanceMeta.DefaultName} {FormatVersion(instance, localizer)}"
+            : instance.Name;
 
     private string FormatBranch(string branch)
         => branch.Contains("pre", StringComparison.OrdinalIgnoreCase)

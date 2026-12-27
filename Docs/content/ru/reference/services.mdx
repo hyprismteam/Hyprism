@@ -32,7 +32,11 @@ Desktop вызывает интерфейсы Core напрямую. `Bootstrapp
 
 ## Чтение списка экземпляров
 
-Потребитель получает самый узкий нужный интерфейс. Пример выводит сохраненные экземпляры без создания всего графа запуска
+[Команда вывода списка экземпляров](/user-guide/instances-profiles-mods#instance-id) использует [`JsonConfigStore.ReadExisting`](../../../../Sources/Hyprism.Core/Infrastructure/JsonConfigStore.cs) для чтения сохранённого языка и каталога экземпляров без создания файлов и миграций. Она передаёт каталог данных и настроенный каталог экземпляров в [`InstanceRepository.ReadInstanceList`](../../../../Sources/Hyprism.Core/Game/Instances/InstanceRepository.cs).
+
+Репозиторий читает метаданные из настроенного каталога и поддерживаемых старых каталогов без записи в реестр. Он пропускает повреждённые метаданные и записи без ID или положительного номера сборки.
+
+Внутри лаунчера используйте `IInstanceRepository.GetCachedInstances()`, чтобы прочитать реестр в порядке отображения.
 
 ```csharp
 using Hyprism.Core.Game.Instances;
@@ -43,6 +47,12 @@ static void PrintInstances(IInstanceRepository instances)
         Console.WriteLine($"{instance.Id}: {instance.Name}");
 }
 ```
+
+## Чтение и выбор профилей
+
+[Команды работы с профилями](/user-guide/profiles#profile-commands) вызывают [`JsonProfileRepository.ReadProfileList`](../../../../Sources/Hyprism.Core/Accounts/Profiles/JsonProfileRepository.cs), чтобы прочитать ID и имена профилей из `Profiles/Profiles.json` в сохранённом порядке. Метод пропускает записи без ID, имени или UUID игрока. Он не меняет файлы и не читает данные авторизации. Активную строку определяет `Config.SelectedProfileId`.
+
+Для экрана профилей и команды `--profile` Desktop использует `IProfileRepository.SwitchProfile`. После успешной смены профиля Desktop перечитывает сессию через `IHytaleAuthenticator.ReloadSessionForCurrentProfile`. При ошибке смены профиля запуск игры отменяется.
 
 ## Явный адрес запуска
 

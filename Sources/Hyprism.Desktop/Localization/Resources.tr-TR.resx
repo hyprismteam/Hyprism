@@ -78,6 +78,60 @@ Sürücü değiştirirseniz oyunu yeniden yüklemeniz gerekebilir</value>
   <data name="app.version" xml:space="preserve">
     <value>Hyprism {0}</value>
   </data>
+  <data name="cli.usage" xml:space="preserve">
+    <value>Kullanım: {0} [seçenekler]</value>
+  </data>
+  <data name="cli.open" xml:space="preserve">
+    <value>Hyprism, seçenek belirtilmezse başlatıcı penceresini açar veya açık pencereyi etkinleştirir.</value>
+  </data>
+  <data name="cli.help" xml:space="preserve">
+    <value>Bu yardımı göster.</value>
+  </data>
+  <data name="cli.version" xml:space="preserve">
+    <value>Başlatıcı sürümünü göster.</value>
+  </data>
+  <data name="cli.listInstances" xml:space="preserve">
+    <value>Örneklerin kimliklerini ve adlarını listele.</value>
+  </data>
+  <data name="cli.listProfiles" xml:space="preserve">
+    <value>Profil kimliklerini ve kullanıcı adlarını listele.</value>
+  </data>
+  <data name="cli.currentProfile" xml:space="preserve">
+    <value>Etkin profilin kimliğini ve kullanıcı adını göster.</value>
+  </data>
+  <data name="cli.profile" xml:space="preserve">
+    <value>Etkin profili seç ve kaydet. {0} ile kullanılabilir.</value>
+  </data>
+  <data name="cli.launch" xml:space="preserve">
+    <value>Geçerli profille bir örnek başlat.</value>
+  </data>
+  <data name="cli.alias" xml:space="preserve">
+    <value>{0} ile aynı.</value>
+  </data>
+  <data name="cli.versionOutput" xml:space="preserve">
+    <value>Hyprism sürümü {0}</value>
+  </data>
+  <data name="cli.noInstances" xml:space="preserve">
+    <value>Örnek bulunamadı.</value>
+  </data>
+  <data name="cli.noCurrentProfile" xml:space="preserve">
+    <value>Etkin profil yok.</value>
+  </data>
+  <data name="cli.profilesError" xml:space="preserve">
+    <value>Profiles.json okunamadı. Dosyayı ve izinlerini kontrol edin.</value>
+  </data>
+  <data name="cli.profileNotFound" xml:space="preserve">
+    <value>{0} profili bulunamadı. Kimliği {1} ile kontrol edin.</value>
+  </data>
+  <data name="cli.configError" xml:space="preserve">
+    <value>Config.json okunamadı. Dosyayı kontrol edip tekrar deneyin.</value>
+  </data>
+  <data name="cli.listError" xml:space="preserve">
+    <value>Örnek dizini okunamadı. Yolu ve erişim izinlerini kontrol edin.</value>
+  </data>
+  <data name="cli.forwardError" xml:space="preserve">
+    <value>Açık Hyprism penceresine ulaşılamadı.</value>
+  </data>
   <data name="common.all" xml:space="preserve">
     <value>Tümü</value>
   </data>
@@ -2532,6 +2586,12 @@ Sürücü değiştirirseniz oyunu yeniden yüklemeniz gerekebilir</value>
   <data name="instances.actions.openFolder" xml:space="preserve">
     <value>Klasörü Aç</value>
   </data>
+  <data name="instances.actions.createShortcut" xml:space="preserve">
+    <value>Kısayol oluştur</value>
+  </data>
+  <data name="instances.actions.notFound" xml:space="preserve">
+    <value>{0} kimliğine sahip örnek bulunamadı.</value>
+  </data>
   <data name="instances.actions.play" xml:space="preserve">
     <value>Başlat</value>
   </data>
@@ -2579,6 +2639,12 @@ Sürücü değiştirirseniz oyunu yeniden yüklemeniz gerekebilir</value>
   </data>
   <data name="onboarding.warning.title" xml:space="preserve">
     <value>İndirme Kaynağı Yok</value>
+  </data>
+  <data name="profiles.switchBusy" xml:space="preserve">
+    <value>Profil değiştirmeden önce geçerli işlemi tamamlayın.</value>
+  </data>
+  <data name="profiles.switchFailed" xml:space="preserve">
+    <value>Profil değiştirilemedi. Tekrar deneyin.</value>
   </data>
   <data name="profiles.setActive" xml:space="preserve">
     <value>Seç</value>

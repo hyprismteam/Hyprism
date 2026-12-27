@@ -22,11 +22,10 @@ internal static class LauncherJsonFile
         }
     }
 
-    private static string GetPathCore(string directory, string canonicalFileName, string[] legacyFileNames)
+    internal static string? FindExisting(string directory, string canonicalFileName, params string[] legacyFileNames)
     {
-        var canonicalPath = Path.Combine(directory, canonicalFileName);
         if (!Directory.Exists(directory))
-            return canonicalPath;
+            return null;
 
         var files = Directory.EnumerateFiles(directory).ToArray();
         var exactCanonicalPath = files.FirstOrDefault(path =>
@@ -34,11 +33,17 @@ internal static class LauncherJsonFile
         if (exactCanonicalPath is not null)
             return exactCanonicalPath;
 
-        var legacyPath = files.FirstOrDefault(path => legacyFileNames.Any(legacyFileName =>
-            string.Equals(Path.GetFileName(path), legacyFileName, StringComparison.Ordinal)));
-        legacyPath ??= files.FirstOrDefault(path =>
-            string.Equals(Path.GetFileName(path), canonicalFileName, StringComparison.OrdinalIgnoreCase));
-        if (legacyPath is null)
+        return files.FirstOrDefault(path => legacyFileNames.Any(legacyFileName =>
+            string.Equals(Path.GetFileName(path), legacyFileName, StringComparison.Ordinal)))
+            ?? files.FirstOrDefault(path =>
+                string.Equals(Path.GetFileName(path), canonicalFileName, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static string GetPathCore(string directory, string canonicalFileName, string[] legacyFileNames)
+    {
+        var canonicalPath = Path.Combine(directory, canonicalFileName);
+        var legacyPath = FindExisting(directory, canonicalFileName, legacyFileNames);
+        if (legacyPath is null || Path.GetFileName(legacyPath) == canonicalFileName)
             return canonicalPath;
 
         try

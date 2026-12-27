@@ -78,6 +78,60 @@ SPDX-License-Identifier: GPL-3.0-only
   <data name="app.version" xml:space="preserve">
     <value>Hyprism {0}</value>
   </data>
+  <data name="cli.usage" xml:space="preserve">
+    <value>Використання: {0} [параметри]</value>
+  </data>
+  <data name="cli.open" xml:space="preserve">
+    <value>Без параметрів Hyprism відкриває вікно лаунчера або активує вже відкрите.</value>
+  </data>
+  <data name="cli.help" xml:space="preserve">
+    <value>Показати цю довідку.</value>
+  </data>
+  <data name="cli.version" xml:space="preserve">
+    <value>Показати версію лаунчера.</value>
+  </data>
+  <data name="cli.listInstances" xml:space="preserve">
+    <value>Вивести ID та назви екземплярів.</value>
+  </data>
+  <data name="cli.listProfiles" xml:space="preserve">
+    <value>Показати ID і нікнейми профілів.</value>
+  </data>
+  <data name="cli.currentProfile" xml:space="preserve">
+    <value>Показати ID і нікнейм активного профілю.</value>
+  </data>
+  <data name="cli.profile" xml:space="preserve">
+    <value>Зберегти вибір профілю. Можна поєднувати з {0}.</value>
+  </data>
+  <data name="cli.launch" xml:space="preserve">
+    <value>Запустити екземпляр із поточним профілем.</value>
+  </data>
+  <data name="cli.alias" xml:space="preserve">
+    <value>Те саме, що й {0}.</value>
+  </data>
+  <data name="cli.versionOutput" xml:space="preserve">
+    <value>Версія Hyprism {0}</value>
+  </data>
+  <data name="cli.noInstances" xml:space="preserve">
+    <value>Екземплярів не знайдено.</value>
+  </data>
+  <data name="cli.noCurrentProfile" xml:space="preserve">
+    <value>Активний профіль не вибрано.</value>
+  </data>
+  <data name="cli.profilesError" xml:space="preserve">
+    <value>Не вдалося прочитати Profiles.json. Перевірте файл і права доступу.</value>
+  </data>
+  <data name="cli.profileNotFound" xml:space="preserve">
+    <value>Профіль {0} не знайдено. Перевірте ID за допомогою {1}.</value>
+  </data>
+  <data name="cli.configError" xml:space="preserve">
+    <value>Не вдалося прочитати Config.json. Перевірте файл і повторіть спробу.</value>
+  </data>
+  <data name="cli.listError" xml:space="preserve">
+    <value>Не вдалося прочитати каталог екземплярів. Перевірте шлях і права доступу.</value>
+  </data>
+  <data name="cli.forwardError" xml:space="preserve">
+    <value>Не вдалося зв’язатися із запущеним лаунчером Hyprism.</value>
+  </data>
   <data name="common.all" xml:space="preserve">
     <value>Усі</value>
   </data>
@@ -2532,6 +2586,12 @@ SPDX-License-Identifier: GPL-3.0-only
   <data name="instances.actions.openFolder" xml:space="preserve">
     <value>Відкрити папку</value>
   </data>
+  <data name="instances.actions.createShortcut" xml:space="preserve">
+    <value>Створити ярлик</value>
+  </data>
+  <data name="instances.actions.notFound" xml:space="preserve">
+    <value>Екземпляр з ID {0} не знайдено.</value>
+  </data>
   <data name="instances.actions.play" xml:space="preserve">
     <value>Запустити</value>
   </data>
@@ -2579,6 +2639,12 @@ SPDX-License-Identifier: GPL-3.0-only
   </data>
   <data name="onboarding.warning.title" xml:space="preserve">
     <value>Джерела завантаження відсутні</value>
+  </data>
+  <data name="profiles.switchBusy" xml:space="preserve">
+    <value>Завершіть поточну операцію перед зміною профілю.</value>
+  </data>
+  <data name="profiles.switchFailed" xml:space="preserve">
+    <value>Не вдалося змінити профіль. Спробуйте ще раз.</value>
   </data>
   <data name="profiles.setActive" xml:space="preserve">
     <value>Вибрати</value>

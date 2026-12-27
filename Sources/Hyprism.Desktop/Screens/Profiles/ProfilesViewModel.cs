@@ -350,18 +350,40 @@ public sealed partial class ProfilesViewModel : ObservableObject, IDisposable
             }, DispatcherPriority.Loaded);
     }
 
+    internal bool TryActivateProfile(string profileId, bool instanceBusy)
+    {
+        var profile = Profiles.FirstOrDefault(item =>
+            string.Equals(item.Id, profileId, StringComparison.OrdinalIgnoreCase));
+        if (profile is null)
+        {
+            SetStatus(_localizer.Format("cli.profileNotFound", profileId, "--list-profiles"), isError: true);
+            return false;
+        }
+
+        if (IsEditing || IsCreationVisible || HasPendingProfileDeletion || (instanceBusy && !profile.IsActive))
+        {
+            SetStatus(_localizer["profiles.switchBusy"], isError: true);
+            return false;
+        }
+
+        SelectProfile(profile);
+        return profile.IsActive || ActivateProfile(profile);
+    }
+
     [RelayCommand]
     private void ActivateSelectedProfile()
     {
-        var profile = SelectedProfile;
-        if (profile is null || profile.IsActive)
-            return;
+        if (SelectedProfile is { IsActive: false } profile)
+            ActivateProfile(profile);
+    }
 
+    private bool ActivateProfile(ProfileItemViewModel profile)
+    {
         if (!_profileRepository.SwitchProfile(profile.Id))
         {
-            SetStatus(_localizer["profiles.wizard.createFailed"], isError: true);
+            SetStatus(_localizer["profiles.switchFailed"], isError: true);
             RefreshProfiles(profile.Id);
-            return;
+            return false;
         }
 
         _authenticator?.ReloadSessionForCurrentProfile();
@@ -369,6 +391,7 @@ public sealed partial class ProfilesViewModel : ObservableObject, IDisposable
         ActiveProfileChanged?.Invoke(
             this,
             new ActiveProfileChangedEventArgs(profile.Name, profile.IsOfficial));
+        return true;
     }
 
     [RelayCommand]
