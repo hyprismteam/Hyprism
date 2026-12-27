@@ -3,8 +3,9 @@
 
 using System.Diagnostics;
 using System.Text.RegularExpressions;
-using Hyprism.Core.Infrastructure;
 using Hyprism.Core.Application.Ports;
+using Hyprism.Core.Game.Launch;
+using Hyprism.Core.Infrastructure;
 
 namespace Hyprism.Desktop.Platform;
 
@@ -26,7 +27,7 @@ public sealed class GpuProvider : IGpuProvider
             _cachedAdapters = OperatingSystem.IsWindows()
                 ? DetectWindows()
                 : OperatingSystem.IsLinux()
-                    ? DetectLinux()
+                    ? DetectLinux("/sys/class/drm", RunProcess("lspci", "-Dnn"))
                     : OperatingSystem.IsMacOS()
                         ? DetectMacOS()
                         : [];
@@ -78,59 +79,47 @@ public sealed class GpuProvider : IGpuProvider
         return CreateAdapter(name, parts.Length > 1 ? parts[1] : string.Empty);
     }
 
-    private static List<GpuAdapterInfo> DetectLinux()
+    internal static List<GpuAdapterInfo> DetectLinux(string drmRoot, string lspciOutput)
     {
-        // sysfs works everywhere (including sandboxed launches) but exposes PCI ids
-        // instead of marketing names; lspci supplies readable names when available
-        var adapters = DetectLinuxSysfs();
-        if (adapters.Count == 0)
-            return DetectLinuxLspci();
-
-        var adapterById = adapters
-            .Where(adapter => !string.IsNullOrEmpty(adapter.PciId))
-            .ToDictionary(adapter => adapter.PciId, StringComparer.OrdinalIgnoreCase);
-        foreach (var named in DetectLinuxLspci())
+        // Keep the DRM devices and their order. Use lspci names only for the same PCI function.
+        var named = ParseLinuxLspci(lspciOutput);
+        var adapters = DetectLinuxSysfs(drmRoot);
+        foreach (var adapter in adapters)
         {
-            if (!string.IsNullOrEmpty(named.PciId) &&
-                adapterById.TryGetValue(named.PciId, out var existing))
-            {
-                existing.Name = named.Name;
-                existing.Vendor = named.Vendor;
-                existing.Type = named.Type;
-            }
+            var match = named.FirstOrDefault(candidate => candidate.PciId == adapter.PciId);
+            if (match is null)
+                continue;
+
+            adapter.Name = match.Name;
+            adapter.Type = match.Type;
+        }
+
+        return adapters.Count == 0 ? named : adapters;
+    }
+
+    private static List<GpuAdapterInfo> ParseLinuxLspci(string output)
+    {
+        // The numeric VGA, 3D and display classes work even with a missing or localized PCI database.
+        const string pattern = @"^(?<slot>[0-9a-f:.]+) [^\r\n]+ \[03(?:00|02|80)\]: " +
+                               @"(?<name>.+) \[(?<vendor>[0-9a-f]{4}):(?<device>[0-9a-f]{4})\]";
+        var adapters = new List<GpuAdapterInfo>();
+        foreach (Match match in Regex.Matches(output, pattern, RegexOptions.IgnoreCase | RegexOptions.Multiline))
+        {
+            var pciId = GpuLaunchPreference.NormalizePciId(match.Groups["slot"].Value);
+            if (pciId.Length == 0)
+                continue;
+
+            var adapter = CreateLinuxAdapter(pciId, "0x" + match.Groups["vendor"].Value,
+                "0x" + match.Groups["device"].Value, match.Groups["name"].Value);
+            if (adapter is not null)
+                adapters.Add(adapter);
         }
 
         return adapters;
     }
 
-    private static List<GpuAdapterInfo> DetectLinuxLspci()
+    private static List<GpuAdapterInfo> DetectLinuxSysfs(string drmRoot)
     {
-        var output = RunProcess("lspci", string.Empty);
-        return Regex.Matches(
-                output,
-                @"^([0-9a-fA-F:.]+)\s+(?:VGA compatible controller|3D controller|Display controller):\s*(.+)$",
-                RegexOptions.IgnoreCase | RegexOptions.Multiline)
-            .Select(match =>
-            {
-                var name = Regex.Replace(
-                    match.Groups[2].Value.Trim(),
-                    @"\s*\(rev [0-9a-f]+\)$",
-                    string.Empty,
-                    RegexOptions.IgnoreCase);
-                var adapter = CreateAdapter(name, ExtractVendor(name));
-                if (adapter is null)
-                    return null;
-                adapter.PciId = match.Groups[1].Value.Trim();
-                return adapter;
-            })
-            .Where(adapter => adapter is not null)
-            .Select(adapter => adapter!)
-            .ToList();
-    }
-
-    private static List<GpuAdapterInfo> DetectLinuxSysfs()
-    {
-        const string drmRoot = "/sys/class/drm";
         var adapters = new List<GpuAdapterInfo>();
 
         try
@@ -144,23 +133,9 @@ public sealed class GpuProvider : IGpuProvider
                 var devicePath = Path.Combine(cardPath, "device");
                 var vendorId = ReadSysfsValue(Path.Combine(devicePath, "vendor"));
                 var deviceId = ReadSysfsValue(Path.Combine(devicePath, "device"));
-                if (!vendorId.StartsWith("0x", StringComparison.OrdinalIgnoreCase) ||
-                    vendorId == "0x0000")
-                    continue;
-
-                var pciId = ReadSysfsPciId(devicePath);
-                var vendorName = GetPciVendorName(vendorId);
-                if (vendorName.Length == 0)
-                    continue;
-
-                var name = $"{vendorName} GPU ({vendorId}/{deviceId.ToLowerInvariant()})";
-                var adapter = CreateAdapter(name, vendorName);
-                if (adapter is null)
-                    continue;
-
-                adapter.PciId = pciId;
-                adapter.Type = ClassifyLinuxSysfs(vendorName, adapter.Type);
-                adapters.Add(adapter);
+                var adapter = CreateLinuxAdapter(ReadSysfsPciId(devicePath), vendorId, deviceId);
+                if (adapter is not null)
+                    adapters.Add(adapter);
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -187,16 +162,12 @@ public sealed class GpuProvider : IGpuProvider
     {
         try
         {
-            // /sys/class/drm/cardN is a symlink into /sys/devices/.../0000:NN:NN.N/
-            var target = Directory.ResolveLinkTarget(devicePath, returnFinalTarget: true)?.FullName;
-            if (string.IsNullOrEmpty(target))
-                return string.Empty;
-
-            var pciMatch = Regex.Match(
-                target,
-                @"(\d{4}:[0-9a-fA-F]{2}:\d{2}\.\d)",
-                RegexOptions.IgnoreCase);
-            return pciMatch.Success ? pciMatch.Groups[1].Value : string.Empty;
+            // Ancestor directories can be PCI bridges. Only the device itself identifies the GPU.
+            var uevent = ReadSysfsValue(Path.Combine(devicePath, "uevent"));
+            var slot = Regex.Match(uevent, @"(?m)^PCI_SLOT_NAME=([^\r\n]+)");
+            return GpuLaunchPreference.NormalizePciId(slot.Success
+                ? slot.Groups[1].Value
+                : Directory.ResolveLinkTarget(devicePath, returnFinalTarget: true)?.Name);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -214,16 +185,23 @@ public sealed class GpuProvider : IGpuProvider
             _ => string.Empty
         };
 
-    private static string ClassifyLinuxSysfs(string vendorName, string classified)
+    private static GpuAdapterInfo? CreateLinuxAdapter(string pciId, string vendorId, string deviceId, string? name = null)
     {
-        // sysfs exposes drivers and ids but not lineups, so vendor drives the decision;
-        // AMD cards report the same driver for integrated and discrete chips
-        return vendorName switch
-        {
-            "Intel" => "integrated",
-            "NVIDIA" => "dedicated",
-            _ => classified
-        };
+        var vendor = GetPciVendorName(vendorId);
+        if (vendor.Length == 0 && name is null)
+            return null;
+
+        var adapter = CreateAdapter(name ?? $"{vendor} GPU ({vendorId}/{deviceId.ToLowerInvariant()})", vendor);
+        if (adapter is null)
+            return null;
+
+        adapter.PciId = pciId;
+        // Radeon 610M APUs can appear as generic AMD devices without a current PCI database.
+        if (vendorId.Equals("0x1002", StringComparison.OrdinalIgnoreCase) &&
+            deviceId.ToLowerInvariant() is "0x13c0" or "0x1506" or "0x164e")
+            adapter.Type = GpuLaunchPreference.Integrated;
+
+        return adapter;
     }
 
     private static List<GpuAdapterInfo> DetectMacOS()

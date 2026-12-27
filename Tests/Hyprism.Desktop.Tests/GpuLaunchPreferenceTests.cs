@@ -53,6 +53,15 @@ public sealed class GpuLaunchPreferenceTests
         Assert.Null(GpuLaunchPreference.FindAdapter("pci:0000:09:0f.0", adapters));
     }
 
+    [Theory]
+    [InlineData("0D:00.0", "0000:0d:00.0")]
+    [InlineData("000A:2B:1F.7", "000a:2b:1f.7")]
+    [InlineData("0000:01:00.8", "")]
+    [InlineData("0000:01:00.0\n", "")]
+    [InlineData("0000:01:00.0/0000:02:00.0", "")]
+    public void NormalizesOnlyCompletePciFunctions(string value, string expected)
+        => Assert.Equal(expected, GpuLaunchPreference.NormalizePciId(value));
+
     [Fact]
     public void CardNamesResolveExactly()
     {
